@@ -15,9 +15,9 @@ from navit_osd_editor.export.scale_layout import LayoutScaler
 from navit_osd_editor.menu.html_menu_parser import find_gui_element, parse_gui_element
 from navit_osd_editor.menu.html_menu_writer import MenuHtmlWriter
 from navit_osd_editor.menu.menu_tree_widget import MenuTreeWidget
-from navit_osd_editor.model.menu_model import RUNTIME_DIALOGS_GROUP, MenuLink, MenuModel, MenuScreen
+from navit_osd_editor.model.menu_model import MenuLink, MenuModel, MenuScreen
 from navit_osd_editor.model.osd_collection import OsdCollection
-from navit_osd_editor.model.undo_stack import SetCoordinateCommand, UndoStack
+from navit_osd_editor.model.undo_stack import RemoveOsdElementCommand, SetCoordinateCommand, UndoStack
 from navit_osd_editor.plugins.descriptor_loader import (
     LoadResult,
     merge_menu_screens,
@@ -47,6 +47,21 @@ def _osd_snapshot(cfg: LoadedConfig) -> list[dict[str, str]]:
             }
         )
     return out
+
+
+def test_remove_osd_element_undo(tmp_path: Path) -> None:
+    dst = tmp_path / "out.xml"
+    shutil.copy(MINIMAL, dst)
+    cfg = LoadedConfig(dst)
+    col = OsdCollection.from_loaded_config(cfg)
+    undo = UndoStack()
+    osd = next(iter(col))
+    undo.push(RemoveOsdElementCommand(col, cfg, osd))
+    assert len(col) == 0
+    assert len(list(cfg.iter_osd_elements())) == 0
+    undo.undo()
+    assert len(col) == 1
+    assert len(list(cfg.iter_osd_elements())) == 1
 
 
 def test_open_save_roundtrip(tmp_path: Path) -> None:
@@ -166,11 +181,15 @@ def test_descriptor_merge_into_open_file() -> None:
     assert "EV Settings" in merged.screens
     hiking = merged.screens.get("Hiking")
     assert hiking is not None
-    assert any(isinstance(x, MenuLink) and x.target == "Breaks" for x in hiking.items)
+    assert any(isinstance(x, MenuLink) and x.target == "Hiking breaks" for x in hiking.items)
 
     with_dialogs = merge_runtime_dialogs(merged, lr)
-    assert RUNTIME_DIALOGS_GROUP in with_dialogs.screens
     assert "driver_break_configure_intervals" in with_dialogs.screens
+    assert any(
+        isinstance(x, MenuLink) and x.target == "driver_break_configure_intervals"
+        for sc in with_dialogs.screens.values()
+        for x in sc.items
+    )
 
     reg = merge_osd_types(builtin_registry(), lr)
     assert "ev_battery_soc" in reg

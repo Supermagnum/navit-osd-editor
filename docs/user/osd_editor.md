@@ -4,9 +4,18 @@
 
 The central view is a `QGraphicsScene` sized to the logical screen dimensions (width and height spin boxes on the toolbar, plus a landscape toggle). Each `<osd>` element from the loaded configuration becomes a selectable rectangle. Negative `x` or `y` values in Navit mean anchoring from the right or bottom edge; the editor shows a small corner marker on items that use negative anchoring.
 
+## Zoom and fit
+
+Use the **View** menu or the toolbar (after the main dimension controls): **Zoom In**, **Zoom Out**, **Actual size (100%)**, **Fit to window**. Keyboard: **Ctrl++** / **Ctrl+=**, **Ctrl+-**, **Ctrl+0** (100%). With the **canvas focused**, **Ctrl + scroll wheel** zooms in and out. Click the canvas if shortcuts or the wheel have no effect (focus may be in a dock).
+
+## Selection and delete
+
+- Click to select one OSD; **rubber-band** drag on empty canvas to select several.
+- **Edit → Delete selected OSD**, or **Delete** / **Backspace** while the canvas has focus. Removals are undoable and remove the corresponding `<osd>` from the configuration tree.
+
 ## Palette
 
-The left dock lists built-in OSD types grouped by category, plus any types contributed by plugin JSON descriptors. Drag a type onto the canvas to insert a new element at the default insertion point defined by the loaded config.
+The left dock lists **OSD types** (for the canvas only), grouped by category, plus any types contributed by plugin JSON descriptors. Drag a type onto the canvas to insert a new element at the default insertion point defined by the loaded config. This dock is **not** the internal Settings/Plugins menu; that is edited in the **Internal menu** dock when `<gui type="internal">` exists.
 
 ## Properties panel
 

@@ -11,7 +11,14 @@ from PyQt6.QtGui import QUndoCommand, QUndoStack
 
 from navit_osd_editor.core.coordinates import Coordinate
 from navit_osd_editor.core.osd_types import default_size_for_type
-from navit_osd_editor.model.menu_model import MenuItem, MenuModel, MenuScreen
+from navit_osd_editor.model.menu_model import (
+    MenuButton,
+    MenuFormButton,
+    MenuItem,
+    MenuLink,
+    MenuModel,
+    MenuScreen,
+)
 from navit_osd_editor.model.osd_collection import OsdCollection
 from navit_osd_editor.model.osd_element import OsdElement
 
@@ -126,6 +133,47 @@ class AddElementCommand(QUndoCommand):
         self._collection.remove(sid)
         self._parent.remove(self._el)
         self._config.provenance.pop(self._el, None)
+
+
+class RemoveOsdElementCommand(QUndoCommand):
+    """Detach one ``<osd>`` from the config tree and drop it from the collection."""
+
+    def __init__(
+        self,
+        collection: OsdCollection,
+        config: LoadedConfig,
+        osd: OsdElement,
+        description: str = "",
+    ) -> None:
+        super().__init__(description or f"remove {osd.osd_type or 'osd'}")
+        self._collection = collection
+        self._config = config
+        self._osd = osd
+        el = osd.element
+        parent = el.getparent()
+        if parent is None:
+            raise ValueError("OSD element is not attached to the config tree")
+        self._parent = parent
+        self._index = parent.index(el)
+        prov = config.provenance.get(el)
+        self._prov = prov if prov is not None else osd.source_file
+
+    def redo(self) -> None:
+        el = self._osd.element
+        if el.getparent() is None:
+            return
+        sid = self._osd.stable_id
+        self._collection.remove(sid)
+        el.getparent().remove(el)
+        self._config.provenance.pop(el, None)
+
+    def undo(self) -> None:
+        el = self._osd.element
+        if el.getparent() is not None:
+            return
+        self._parent.insert(self._index, el)
+        self._config.provenance[el] = self._prov
+        self._collection.add(self._osd)
 
 
 class ReorderItemsCommand(QUndoCommand):
@@ -310,6 +358,176 @@ class DeleteScreenCommand(QUndoCommand):
             self._model.remove_screen(self._name)
         if callable(self._on_changed):
             self._on_changed()
+
+
+class ReparentScreenCommand(QUndoCommand):
+    """Move a screen under a new parent by rewriting :class:`MenuLink` edges."""
+
+    def __init__(
+        self,
+        model: MenuModel,
+        screen_name: str,
+        old_parent_name: str | None,
+        new_parent_name: str,
+        description: str = "",
+        on_changed: object | None = None,
+    ) -> None:
+        super().__init__(description or f"reparent screen {screen_name!r}")
+        self._model = model
+        self._screen = screen_name
+        self._old = old_parent_name
+        self._new = new_parent_name.strip()
+        self._on_changed = on_changed
+
+    def undo(self) -> None:
+        self._model._reparent_screen_mutate(self._screen, self._old)
+        if callable(self._on_changed):
+            self._on_changed()
+
+    def redo(self) -> None:
+        self._model._reparent_screen_mutate(self._screen, self._new)
+        if callable(self._on_changed):
+            self._on_changed()
+
+
+class AddChildScreenCommand(QUndoCommand):
+    """Insert a new screen and link it from a parent (optional runtime trigger button on parent)."""
+
+    def __init__(
+        self,
+        model: MenuModel,
+        parent_name: str,
+        screen: MenuScreen,
+        description: str = "",
+        on_changed: object | None = None,
+    ) -> None:
+        super().__init__(description or f"add child screen {screen.name!r}")
+        self._model = model
+        self._parent = parent_name
+        self._snap = copy.deepcopy(screen)
+        self._on_changed = on_changed
+        tc = (self._snap.trigger_command or "").strip()
+        par = self._model.get(parent_name)
+        self._added_trigger_btn = bool(
+            self._snap.screen_type == "runtime_dialog"
+            and tc
+            and par is not None
+            and not any(
+                isinstance(b, (MenuButton, MenuFormButton))
+                and (b.onclick or "").strip() == f"navit.{tc}()"
+                for b in par.items
+            )
+        )
+
+    def _remove_child(self) -> None:
+        name = self._snap.name
+        parent = self._model.get(self._parent)
+        if parent is not None:
+            parent.items = [
+                it
+                for it in parent.items
+                if not (isinstance(it, MenuLink) and it.target.strip() == name)
+            ]
+            if self._added_trigger_btn:
+                tc = (self._snap.trigger_command or "").strip()
+                oc = f"navit.{tc}()" if tc else ""
+                new_pi: list[MenuItem] = []
+                removed_btn = False
+                for it in parent.items:
+                    if (
+                        not removed_btn
+                        and tc
+                        and isinstance(it, (MenuButton, MenuFormButton))
+                        and (it.onclick or "").strip() == oc
+                    ):
+                        removed_btn = True
+                        continue
+                    new_pi.append(it)
+                parent.items = new_pi
+            parent.dirty = True
+        if name in self._model.screens:
+            self._model.remove_screen(name)
+
+    def undo(self) -> None:
+        self._remove_child()
+        if callable(self._on_changed):
+            self._on_changed()
+
+    def redo(self) -> None:
+        sc = copy.deepcopy(self._snap)
+        self._model._add_child_screen_mutate(self._parent, sc)
+        if callable(self._on_changed):
+            self._on_changed()
+
+
+class RenameScreenCommand(QUndoCommand):
+    """Change :class:`MenuScreen` title (display text)."""
+
+    def __init__(
+        self,
+        model: MenuModel,
+        screen_name: str,
+        old_title: str,
+        new_title: str,
+        description: str = "",
+        on_changed: object | None = None,
+    ) -> None:
+        super().__init__(description or f"rename screen {screen_name!r}")
+        self._model = model
+        self._name = screen_name
+        self._old = old_title
+        self._new = new_title
+        self._on_changed = on_changed
+
+    def _apply(self, title: str) -> None:
+        sc = self._model.get(self._name)
+        if sc is None:
+            return
+        sc.title = title
+        sc.dirty = True
+        if callable(self._on_changed):
+            self._on_changed()
+
+    def undo(self) -> None:
+        self._apply(self._old)
+
+    def redo(self) -> None:
+        self._apply(self._new)
+
+
+class SetScreenTriggerCommand(QUndoCommand):
+    """Update ``trigger_command`` on a runtime dialog screen (editor metadata)."""
+
+    def __init__(
+        self,
+        model: MenuModel,
+        screen_name: str,
+        old_trigger: str | None,
+        new_trigger: str | None,
+        description: str = "",
+        on_changed: object | None = None,
+    ) -> None:
+        super().__init__(description or f"set trigger for {screen_name!r}")
+        self._model = model
+        self._name = screen_name
+        self._old = old_trigger
+        self._new = new_trigger
+        self._on_changed = on_changed
+
+    def _apply(self, trig: str | None) -> None:
+        sc = self._model.get(self._name)
+        if sc is None:
+            return
+        sc.trigger_command = trig.strip() if trig and trig.strip() else None
+        sc.dirty = True
+        if callable(self._on_changed):
+            self._on_changed()
+
+    def undo(self) -> None:
+        self._apply(self._old)
+
+    def redo(self) -> None:
+        self._apply(self._new)
 
 
 class EditItemCommand(QUndoCommand):

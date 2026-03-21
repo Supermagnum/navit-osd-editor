@@ -66,8 +66,10 @@
       "title": "Driver Break",
       "items": [
         {"item_type": "button", "src": "gui_settings", "onclick": "menu(\"#Profiles\")", "text": "Profiles"},
+        {"item_type": "button", "src": "gui_map", "onclick": "menu(\"#Overnight\")", "text": "Overnight"},
         {"item_type": "button", "src": "gui_vehicle", "onclick": "menu(\"#EV Settings\")", "text": "EV Settings"},
-        {"item_type": "button", "src": "gui_bookmark", "onclick": "menu(\"#History\")", "text": "History"}
+        {"item_type": "button", "src": "gui_bookmark", "onclick": "menu(\"#History\")", "text": "History"},
+        {"item_type": "button", "src": "gui_actions", "onclick": "menu(\"#Actions\")", "text": "Actions"}
       ]
     },
     {
@@ -76,7 +78,7 @@
       "title": "Profiles",
       "items": [
         {"item_type": "button", "src": "gui_vehicle", "onclick": "menu(\"#Car\")", "text": "Car"},
-        {"item_type": "button", "src": "gui_vehicle", "onclick": "menu(\"#Truck\")", "text": "Truck"},
+        {"item_type": "button", "src": "gui_truck", "onclick": "menu(\"#Truck\")", "text": "Truck"},
         {"item_type": "button", "src": "gui_hiking", "onclick": "menu(\"#Hiking\")", "text": "Hiking"},
         {"item_type": "button", "src": "gui_vehicle", "onclick": "menu(\"#Cycling\")", "text": "Cycling"}
       ]
@@ -86,7 +88,35 @@
       "parent_path": ["Settings", "Plugins", "Driver Break", "Profiles"],
       "title": "Car profile",
       "items": [
+        {"item_type": "button", "src": "gui_clock", "onclick": "menu(\"#Car driving hours\")", "text": "Driving hours"},
+        {"item_type": "button", "src": "gui_clock", "onclick": "menu(\"#Car break interval\")", "text": "Break interval"},
+        {"item_type": "button", "src": "gui_clock", "onclick": "menu(\"#Car break duration\")", "text": "Break duration"},
         {"item_type": "button", "src": "gui_active", "onclick": "driver_break_profile(\"car\")", "text": "Apply car rules"}
+      ]
+    },
+    {
+      "screen_name": "Car driving hours",
+      "parent_path": ["Settings", "Plugins", "Driver Break", "Profiles", "Car"],
+      "title": "Driving hours",
+      "items": [
+        {"item_type": "button", "src": "gui_settings", "onclick": "noop()", "text": "Soft limit (hours)"},
+        {"item_type": "button", "src": "gui_settings", "onclick": "noop()", "text": "Max limit (hours)"}
+      ]
+    },
+    {
+      "screen_name": "Car break interval",
+      "parent_path": ["Settings", "Plugins", "Driver Break", "Profiles", "Car"],
+      "title": "Break interval",
+      "items": [
+        {"item_type": "button", "src": "gui_clock", "onclick": "noop()", "text": "Interval between breaks"}
+      ]
+    },
+    {
+      "screen_name": "Car break duration",
+      "parent_path": ["Settings", "Plugins", "Driver Break", "Profiles", "Car"],
+      "title": "Break duration",
+      "items": [
+        {"item_type": "button", "src": "gui_clock", "onclick": "noop()", "text": "Minimum break duration"}
       ]
     },
     {
@@ -94,7 +124,43 @@
       "parent_path": ["Settings", "Plugins", "Driver Break", "Profiles"],
       "title": "Truck profile",
       "items": [
+        {"item_type": "button", "src": "gui_clock", "onclick": "menu(\"#Truck mandatory break after\")", "text": "Mandatory break after"},
+        {"item_type": "button", "src": "gui_clock", "onclick": "menu(\"#Truck break duration\")", "text": "Break duration"},
+        {"item_type": "button", "src": "gui_clock", "onclick": "menu(\"#Truck max daily driving\")", "text": "Max daily driving"},
+        {"item_type": "button", "src": "gui_clock", "onclick": "menu(\"#Truck weekly rest\")", "text": "Weekly rest"},
         {"item_type": "button", "src": "gui_active", "onclick": "driver_break_profile(\"truck\")", "text": "Apply truck rules"}
+      ]
+    },
+    {
+      "screen_name": "Truck mandatory break after",
+      "parent_path": ["Settings", "Plugins", "Driver Break", "Profiles", "Truck"],
+      "title": "Mandatory break after",
+      "items": [
+        {"item_type": "button", "src": "gui_truck", "onclick": "noop()", "text": "Driving time before mandatory break"}
+      ]
+    },
+    {
+      "screen_name": "Truck break duration",
+      "parent_path": ["Settings", "Plugins", "Driver Break", "Profiles", "Truck"],
+      "title": "Break duration",
+      "items": [
+        {"item_type": "button", "src": "gui_clock", "onclick": "noop()", "text": "Minimum break length"}
+      ]
+    },
+    {
+      "screen_name": "Truck max daily driving",
+      "parent_path": ["Settings", "Plugins", "Driver Break", "Profiles", "Truck"],
+      "title": "Max daily driving",
+      "items": [
+        {"item_type": "button", "src": "gui_truck", "onclick": "noop()", "text": "Hours per day cap"}
+      ]
+    },
+    {
+      "screen_name": "Truck weekly rest",
+      "parent_path": ["Settings", "Plugins", "Driver Break", "Profiles", "Truck"],
+      "title": "Weekly rest",
+      "items": [
+        {"item_type": "button", "src": "gui_truck", "onclick": "noop()", "text": "Weekly rest requirements"}
       ]
     },
     {
@@ -102,25 +168,49 @@
       "parent_path": ["Settings", "Plugins", "Driver Break", "Profiles"],
       "title": "Hiking profile",
       "items": [
-        {"item_type": "button", "src": "gui_hiking", "onclick": "menu(\"#Breaks\")", "text": "Breaks"},
-        {"item_type": "button", "src": "gui_map", "onclick": "menu(\"#POIs\")", "text": "POIs"},
-        {"item_type": "button", "src": "gui_route", "onclick": "menu(\"#National routes\")", "text": "National routes"}
+        {"item_type": "button", "src": "gui_hiking", "onclick": "menu(\"#Hiking breaks\")", "text": "Breaks"},
+        {"item_type": "button", "src": "gui_map", "onclick": "menu(\"#Hiking POIs\")", "text": "POIs"},
+        {"item_type": "button", "src": "gui_route", "onclick": "menu(\"#National routes\")", "text": "National routes"},
+        {"item_type": "button", "src": "gui_hiking", "onclick": "menu(\"#Hiking daily distance\")", "text": "Daily distance"}
       ]
     },
     {
-      "screen_name": "Breaks",
+      "screen_name": "Hiking breaks",
       "parent_path": ["Settings", "Plugins", "Driver Break", "Profiles", "Hiking"],
-      "title": "Break intervals",
+      "title": "Breaks",
       "items": [
-        {"item_type": "button", "src": "gui_clock", "onclick": "driver_break_edit_intervals()", "text": "Intervals & search radius"}
+        {"item_type": "button", "src": "gui_clock", "onclick": "menu(\"#Hiking intervals\")", "text": "Intervals"},
+        {"item_type": "button", "src": "gui_map", "onclick": "menu(\"#Hiking search radius\")", "text": "Search radius"}
       ]
     },
     {
-      "screen_name": "POIs",
-      "parent_path": ["Settings", "Plugins", "Driver Break", "Profiles", "Hiking"],
-      "title": "POI settings",
+      "screen_name": "Hiking intervals",
+      "parent_path": ["Settings", "Plugins", "Driver Break", "Profiles", "Hiking", "Hiking breaks"],
+      "title": "Intervals",
       "items": [
-        {"item_type": "button", "src": "gui_map", "onclick": "driver_break_poi_types()", "text": "POI types & radius"}
+        {"item_type": "button", "src": "gui_active", "onclick": "navit.driver_break_configure_intervals()", "text": "Open interval editor (plugin)"},
+        {"item_type": "button", "src": "gui_hiking", "onclick": "noop()", "text": "Main distance"},
+        {"item_type": "button", "src": "gui_hiking", "onclick": "noop()", "text": "Alternative distance"}
+      ]
+    },
+    {
+      "screen_name": "Hiking search radius",
+      "parent_path": ["Settings", "Plugins", "Driver Break", "Profiles", "Hiking", "Hiking breaks"],
+      "title": "Search radius",
+      "items": [
+        {"item_type": "button", "src": "gui_map", "onclick": "noop()", "text": "Water"},
+        {"item_type": "button", "src": "gui_map", "onclick": "noop()", "text": "Cabins"},
+        {"item_type": "button", "src": "gui_map", "onclick": "noop()", "text": "POI"},
+        {"item_type": "button", "src": "gui_map", "onclick": "noop()", "text": "Network huts"}
+      ]
+    },
+    {
+      "screen_name": "Hiking POIs",
+      "parent_path": ["Settings", "Plugins", "Driver Break", "Profiles", "Hiking"],
+      "title": "POIs",
+      "items": [
+        {"item_type": "button", "src": "gui_map", "onclick": "noop()", "text": "Types enabled"},
+        {"item_type": "button", "src": "gui_map", "onclick": "noop()", "text": "Search radii per type"}
       ]
     },
     {
@@ -128,7 +218,35 @@
       "parent_path": ["Settings", "Plugins", "Driver Break", "Profiles", "Hiking"],
       "title": "National routes",
       "items": [
-        {"item_type": "button", "src": "gui_route", "onclick": "driver_break_national_routes()", "text": "Route priority"}
+        {"item_type": "button", "src": "gui_route", "onclick": "menu(\"#National routes DNT\")", "text": "DNT"},
+        {"item_type": "button", "src": "gui_route", "onclick": "menu(\"#National routes Pilgrimage\")", "text": "Pilgrimage"}
+      ]
+    },
+    {
+      "screen_name": "National routes DNT",
+      "parent_path": ["Settings", "Plugins", "Driver Break", "Profiles", "Hiking", "National routes"],
+      "title": "DNT",
+      "items": [
+        {"item_type": "button", "src": "gui_active", "onclick": "noop()", "text": "Enable"},
+        {"item_type": "button", "src": "gui_settings", "onclick": "noop()", "text": "Priority"},
+        {"item_type": "button", "src": "gui_map", "onclick": "noop()", "text": "Hut search radius"}
+      ]
+    },
+    {
+      "screen_name": "National routes Pilgrimage",
+      "parent_path": ["Settings", "Plugins", "Driver Break", "Profiles", "Hiking", "National routes"],
+      "title": "Pilgrimage",
+      "items": [
+        {"item_type": "button", "src": "gui_active", "onclick": "noop()", "text": "Enable"},
+        {"item_type": "button", "src": "gui_settings", "onclick": "noop()", "text": "Priority"}
+      ]
+    },
+    {
+      "screen_name": "Hiking daily distance",
+      "parent_path": ["Settings", "Plugins", "Driver Break", "Profiles", "Hiking"],
+      "title": "Daily distance",
+      "items": [
+        {"item_type": "button", "src": "gui_hiking", "onclick": "noop()", "text": "Max km per day"}
       ]
     },
     {
@@ -136,7 +254,88 @@
       "parent_path": ["Settings", "Plugins", "Driver Break", "Profiles"],
       "title": "Cycling profile",
       "items": [
+        {"item_type": "button", "src": "gui_hiking", "onclick": "menu(\"#Cycling breaks\")", "text": "Breaks"},
+        {"item_type": "button", "src": "gui_map", "onclick": "menu(\"#Cycling POIs\")", "text": "POIs"},
+        {"item_type": "button", "src": "gui_hiking", "onclick": "menu(\"#Cycling daily distance\")", "text": "Daily distance"},
         {"item_type": "button", "src": "gui_active", "onclick": "driver_break_profile(\"cycling\")", "text": "Apply cycling rules"}
+      ]
+    },
+    {
+      "screen_name": "Cycling breaks",
+      "parent_path": ["Settings", "Plugins", "Driver Break", "Profiles", "Cycling"],
+      "title": "Breaks",
+      "items": [
+        {"item_type": "button", "src": "gui_clock", "onclick": "menu(\"#Cycling intervals\")", "text": "Intervals"},
+        {"item_type": "button", "src": "gui_map", "onclick": "menu(\"#Cycling search radius\")", "text": "Search radius"}
+      ]
+    },
+    {
+      "screen_name": "Cycling intervals",
+      "parent_path": ["Settings", "Plugins", "Driver Break", "Profiles", "Cycling", "Cycling breaks"],
+      "title": "Intervals",
+      "items": [
+        {"item_type": "button", "src": "gui_hiking", "onclick": "noop()", "text": "Main distance (same plugin editor as hiking)"},
+        {"item_type": "button", "src": "gui_hiking", "onclick": "noop()", "text": "Alternative distance"}
+      ]
+    },
+    {
+      "screen_name": "Cycling search radius",
+      "parent_path": ["Settings", "Plugins", "Driver Break", "Profiles", "Cycling", "Cycling breaks"],
+      "title": "Search radius",
+      "items": [
+        {"item_type": "button", "src": "gui_map", "onclick": "noop()", "text": "Water / cabins / POI / huts"}
+      ]
+    },
+    {
+      "screen_name": "Cycling POIs",
+      "parent_path": ["Settings", "Plugins", "Driver Break", "Profiles", "Cycling"],
+      "title": "POIs",
+      "items": [
+        {"item_type": "button", "src": "gui_map", "onclick": "noop()", "text": "Types enabled"},
+        {"item_type": "button", "src": "gui_map", "onclick": "noop()", "text": "Search radii per type"}
+      ]
+    },
+    {
+      "screen_name": "Cycling daily distance",
+      "parent_path": ["Settings", "Plugins", "Driver Break", "Profiles", "Cycling"],
+      "title": "Daily distance",
+      "items": [
+        {"item_type": "button", "src": "gui_hiking", "onclick": "noop()", "text": "Max km per day"}
+      ]
+    },
+    {
+      "screen_name": "Overnight",
+      "parent_path": ["Settings", "Plugins", "Driver Break"],
+      "title": "Overnight",
+      "items": [
+        {"item_type": "button", "src": "gui_active", "onclick": "navit.driver_break_configure_overnight()", "text": "Configure overnight stops (plugin)"},
+        {"item_type": "button", "src": "gui_map", "onclick": "menu(\"#Overnight buildings distance\")", "text": "Min distance from buildings"},
+        {"item_type": "button", "src": "gui_map", "onclick": "menu(\"#Overnight glaciers distance\")", "text": "Min distance from glaciers"},
+        {"item_type": "button", "src": "gui_settings", "onclick": "menu(\"#Overnight camping rules\")", "text": "Camping rules"}
+      ]
+    },
+    {
+      "screen_name": "Overnight buildings distance",
+      "parent_path": ["Settings", "Plugins", "Driver Break", "Overnight"],
+      "title": "Min distance from buildings",
+      "items": [
+        {"item_type": "button", "src": "gui_map", "onclick": "noop()", "text": "Meters / policy"}
+      ]
+    },
+    {
+      "screen_name": "Overnight glaciers distance",
+      "parent_path": ["Settings", "Plugins", "Driver Break", "Overnight"],
+      "title": "Min distance from glaciers",
+      "items": [
+        {"item_type": "button", "src": "gui_map", "onclick": "noop()", "text": "Meters / policy"}
+      ]
+    },
+    {
+      "screen_name": "Overnight camping rules",
+      "parent_path": ["Settings", "Plugins", "Driver Break", "Overnight"],
+      "title": "Camping rules",
+      "items": [
+        {"item_type": "button", "src": "gui_settings", "onclick": "noop()", "text": "Allemannsretten toggle"}
       ]
     },
     {
@@ -144,17 +343,85 @@
       "parent_path": ["Settings", "Plugins", "Driver Break"],
       "title": "EV settings",
       "items": [
-        {"item_type": "button", "src": "gui_vehicle", "onclick": "driver_break_ev_backend_toggle()", "text": "Toggle EV backend"},
-        {"item_type": "button", "src": "gui_settings", "onclick": "driver_break_vehicle_profile()", "text": "Vehicle profile"}
+        {"item_type": "button", "src": "gui_vehicle", "onclick": "menu(\"#EV backend\")", "text": "Backend"},
+        {"item_type": "button", "src": "gui_vehicle", "onclick": "menu(\"#EV vehicle profile\")", "text": "Vehicle profile"},
+        {"item_type": "button", "src": "gui_settings", "onclick": "menu(\"#EV battery capacity\")", "text": "Battery capacity"},
+        {"item_type": "button", "src": "gui_settings", "onclick": "menu(\"#EV cold weather threshold\")", "text": "Cold weather threshold"}
+      ]
+    },
+    {
+      "screen_name": "EV backend",
+      "parent_path": ["Settings", "Plugins", "Driver Break", "EV Settings"],
+      "title": "Backend",
+      "items": [
+        {"item_type": "button", "src": "gui_settings", "onclick": "noop()", "text": "OBD-II"},
+        {"item_type": "button", "src": "gui_settings", "onclick": "noop()", "text": "J1939"},
+        {"item_type": "button", "src": "gui_cancel", "onclick": "noop()", "text": "Disabled"}
+      ]
+    },
+    {
+      "screen_name": "EV vehicle profile",
+      "parent_path": ["Settings", "Plugins", "Driver Break", "EV Settings"],
+      "title": "Vehicle profile",
+      "items": [
+        {"item_type": "button", "src": "gui_vehicle", "onclick": "noop()", "text": "Make"},
+        {"item_type": "button", "src": "gui_vehicle", "onclick": "noop()", "text": "Model"},
+        {"item_type": "button", "src": "gui_vehicle", "onclick": "noop()", "text": "Year"}
+      ]
+    },
+    {
+      "screen_name": "EV battery capacity",
+      "parent_path": ["Settings", "Plugins", "Driver Break", "EV Settings"],
+      "title": "Battery capacity",
+      "items": [
+        {"item_type": "button", "src": "gui_settings", "onclick": "noop()", "text": "kWh"}
+      ]
+    },
+    {
+      "screen_name": "EV cold weather threshold",
+      "parent_path": ["Settings", "Plugins", "Driver Break", "EV Settings"],
+      "title": "Cold weather warning threshold",
+      "items": [
+        {"item_type": "button", "src": "gui_settings", "onclick": "noop()", "text": "Degrees C"}
       ]
     },
     {
       "screen_name": "History",
       "parent_path": ["Settings", "Plugins", "Driver Break"],
-      "title": "Stop history",
+      "title": "History",
       "items": [
-        {"item_type": "button", "src": "gui_bookmark", "onclick": "driver_break_history_rest()", "text": "Rest stops"},
-        {"item_type": "button", "src": "gui_fuel", "onclick": "driver_break_history_fuel()", "text": "Fuel stops"}
+        {"item_type": "button", "src": "gui_bookmark", "onclick": "menu(\"#History rest stops\")", "text": "Rest stop history"},
+        {"item_type": "button", "src": "gui_fuel", "onclick": "menu(\"#History fuel stops\")", "text": "Fuel stop history"}
+      ]
+    },
+    {
+      "screen_name": "History rest stops",
+      "parent_path": ["Settings", "Plugins", "Driver Break", "History"],
+      "title": "Rest stop history",
+      "items": [
+        {"item_type": "button", "src": "gui_list", "onclick": "navit.driver_break_show_history()", "text": "Open history (plugin)"},
+        {"item_type": "button", "src": "gui_list", "onclick": "noop()", "text": "List"},
+        {"item_type": "button", "src": "gui_delete", "onclick": "noop()", "text": "Clear"}
+      ]
+    },
+    {
+      "screen_name": "History fuel stops",
+      "parent_path": ["Settings", "Plugins", "Driver Break", "History"],
+      "title": "Fuel stop history",
+      "items": [
+        {"item_type": "button", "src": "gui_list", "onclick": "noop()", "text": "List"},
+        {"item_type": "button", "src": "gui_delete", "onclick": "noop()", "text": "Clear"}
+      ]
+    },
+    {
+      "screen_name": "Actions",
+      "parent_path": ["Settings", "Plugins", "Driver Break"],
+      "title": "Actions",
+      "items": [
+        {"item_type": "button", "src": "gui_active", "onclick": "navit.driver_break_suggest_stop()", "text": "Suggest rest stop"},
+        {"item_type": "button", "src": "gui_active", "onclick": "navit.driver_break_start_break()", "text": "Start break"},
+        {"item_type": "button", "src": "gui_active", "onclick": "navit.driver_break_end_break()", "text": "End break"},
+        {"item_type": "button", "src": "gui_fuel", "onclick": "navit.driver_break_configure_fuel()", "text": "Show fuel status"}
       ]
     }
   ],

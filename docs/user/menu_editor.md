@@ -1,8 +1,13 @@
 # Menu editor
 
+## Internal menu vs OSD palette
+
+- **Internal menu** dock (bottom): hierarchy of `<gui type="internal">` menu screens, preview, and breadcrumb. If your `navit.xml` has no internal GUI block, this dock shows a hint and an **Open navit.xml** shortcut; **Edit → Add Screen…** stays disabled until a valid internal GUI exists.
+- **OSD types** dock (left): palette for placing `<osd>` widgets on the **canvas** only. It does not create menu screens.
+
 ## Menu tree
 
-The **Internal menu** dock shows a tree of named screens (`<a name="…">` in the internal HTML GUI). Screens are ordered as in the parsed model. You can add screens, delete items, and reorder rows where the tree widget supports it; changes go through the same undo stack as OSD edits where commands are wired.
+The **Internal menu** dock shows a tree of named screens (`<a name="…">` in the internal HTML GUI). Screens are ordered as in the parsed model. You can add screens (including under a chosen parent), delete items, reparent screens via drag-and-drop or context menus, and reorder rows where the tree widget supports it; changes go through the same undo stack as OSD edits where commands are wired.
 
 ## Screen preview
 
@@ -20,7 +25,7 @@ Within a screen, menu rows can be reordered by drag-and-drop when implemented in
 
 **Tools → Scan plugin source folder…** opens a directory picker for a Navit or plugin tree. The editor scans all `.c` files under that path for `plugin_register_navit_object_func` / `navit_add_func` style registrations and `{ "name", command_cast }` table rows, then shows a dialog listing every **registered command name** (path and line in the tooltip). Below that, the same dialog shows an **onclick cross-check** against the menu loaded from your open `navit.xml`; if no file is open or no `navit.*()` buttons exist in the model, that section is empty even when the C scan found many commands. The scan also updates warning markers in the menu tree when a config is open.
 
-**Tools → Command coverage report…** extends that workflow with descriptor and optional `navit_shipped.xml` comparison; see the [plugin descriptors](plugins.md) page.
+**Tools → Command coverage report…** extends that workflow with descriptor comparison and an optional second file pick for **shipped** `navit_shipped.xml` (default internal-GUI menu wiring), not your active `navit.xml`; see the [plugin descriptors](plugins.md) page.
 
 ## Unreachable screens
 

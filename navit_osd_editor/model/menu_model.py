@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import copy
 import re
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
@@ -86,6 +86,8 @@ class MenuScreen:
     cond: str | None = None
     source_file: Path | None = None
     screen_type: ScreenType = "static"
+    trigger_command: str | None = None
+    editor_created: bool = False
 
 
 class MenuModel:
@@ -146,6 +148,139 @@ class MenuModel:
                         stack.append(t)
         return seen
 
+    def path_to_screen(self, screen_name: str) -> list[str] | None:
+        """Ordered screen names from root to ``screen_name`` via :class:`MenuLink` edges, or ``None``."""
+        if screen_name not in self._screens:
+            return None
+        root = self.root_screen_name
+        if not root or root not in self._screens:
+            return None
+        if screen_name == root:
+            return [root]
+        queue: deque[tuple[str, list[str]]] = deque([(root, [root])])
+        visited: set[str] = {root}
+        while queue:
+            cur, path = queue.popleft()
+            sc = self._screens.get(cur)
+            if sc is None:
+                continue
+            for it in sc.items:
+                if not isinstance(it, MenuLink):
+                    continue
+                t = it.target.strip()
+                if not t or t not in self._screens:
+                    continue
+                if t == screen_name:
+                    return path + [t]
+                if t not in visited:
+                    visited.add(t)
+                    queue.append((t, path + [t]))
+        return None
+
+    def children_of(self, screen_name: str) -> list[MenuScreen]:
+        sc = self.get(screen_name)
+        if sc is None:
+            return []
+        out: list[MenuScreen] = []
+        for it in sc.items:
+            if isinstance(it, MenuLink):
+                sub = self.get(it.target.strip())
+                if sub is not None:
+                    out.append(sub)
+        return out
+
+    def depth_of(self, screen_name: str) -> int | None:
+        p = self.path_to_screen(screen_name)
+        if p is None:
+            return None
+        return len(p) - 1
+
+    @staticmethod
+    def _remove_all_links_to(model: MenuModel, target_name: str) -> None:
+        t = target_name.strip()
+        for sc in model._screens.values():
+            new_items = [
+                it
+                for it in sc.items
+                if not (isinstance(it, MenuLink) and it.target.strip() == t)
+            ]
+            if len(new_items) != len(sc.items):
+                sc.items = new_items
+                sc.dirty = True
+
+    @staticmethod
+    def _append_menu_link(model: MenuModel, parent_name: str, target_name: str) -> None:
+        parent = model.get(parent_name)
+        if parent is None:
+            raise ValueError(f"unknown parent screen: {parent_name!r}")
+        tgt = target_name.strip()
+        parent.items.append(
+            MenuLink(
+                target=tgt,
+                img_src="gui_forward",
+                img_onclick=f'menu("#{tgt}")',
+                label=tgt,
+            )
+        )
+        parent.dirty = True
+
+    def _reparent_screen_mutate(self, screen_name: str, new_parent_name: str | None) -> None:
+        if screen_name == self.root_screen_name:
+            raise ValueError("cannot reparent the root screen")
+        if new_parent_name is not None and new_parent_name.strip() == screen_name.strip():
+            raise ValueError("cannot reparent a screen under itself")
+        if screen_name not in self._screens:
+            raise ValueError(f"unknown screen: {screen_name!r}")
+        if new_parent_name is not None:
+            np = new_parent_name.strip()
+            if np not in self._screens:
+                raise ValueError(f"unknown parent screen: {new_parent_name!r}")
+            desc = self.screens_reachable_from(screen_name)
+            if np in desc:
+                raise ValueError("reparent would create a cycle")
+        MenuModel._remove_all_links_to(self, screen_name)
+        if new_parent_name is not None:
+            MenuModel._append_menu_link(self, new_parent_name.strip(), screen_name)
+
+    def reparent_screen(self, screen_name: str, new_parent_name: str) -> MenuModel:
+        m = self.clone()
+        m._reparent_screen_mutate(screen_name, new_parent_name)
+        return m
+
+    def _add_child_screen_mutate(self, parent_name: str, screen: MenuScreen) -> None:
+        pn = parent_name.strip()
+        if self.get(pn) is None:
+            raise ValueError(f"unknown parent screen: {parent_name!r}")
+        if screen.name in self._screens:
+            raise ValueError(f"screen already exists: {screen.name!r}")
+        self.add_screen(screen)
+        MenuModel._append_menu_link(self, pn, screen.name)
+        if screen.screen_type == "runtime_dialog":
+            tc = (screen.trigger_command or "").strip()
+            parent = self.get(pn)
+            if parent is not None and tc:
+                oc = f"navit.{tc}()"
+                if not any(
+                    isinstance(b, (MenuButton, MenuFormButton)) and (b.onclick or "").strip() == oc
+                    for b in parent.items
+                ):
+                    parent.items.append(MenuButton(src="gui_active", onclick=oc))
+                    parent.dirty = True
+
+    def add_child_screen(self, parent_name: str, screen: MenuScreen) -> MenuModel:
+        m = self.clone()
+        m._add_child_screen_mutate(parent_name, screen)
+        return m
+
+    def linking_parent(self, target_name: str) -> str | None:
+        """First screen (in map order) that contains a :class:`MenuLink` to ``target_name``, if any."""
+        t = target_name.strip()
+        for sn, sc in self._screens.items():
+            for it in sc.items:
+                if isinstance(it, MenuLink) and it.target.strip() == t:
+                    return sn
+        return None
+
     def to_cdata(self) -> str:
         from navit_osd_editor.menu.html_menu_writer import MenuHtmlWriter
 
@@ -171,6 +306,8 @@ class MenuModel:
                 cond=sc.cond,
                 source_file=sc.source_file,
                 screen_type=sc.screen_type,
+                trigger_command=sc.trigger_command,
+                editor_created=sc.editor_created,
             )
         return m
 
@@ -201,6 +338,7 @@ class MenuModel:
                 items=list(items),
                 dirty=True,
                 screen_type="runtime_dialog",
+                trigger_command=trigger,
             )
             if parent:
                 m.add_screen(sc)
@@ -223,12 +361,14 @@ class MenuModel:
                     continue
                 tit = (d.get("title") or dn).strip()
                 items = [_menu_item_from_descriptor(x) for x in d.get("items") or []]
+                tr = (d.get("trigger_command") or "").strip()
                 sc = MenuScreen(
                     name=dn,
                     title=tit,
                     items=list(items),
                     dirty=True,
                     screen_type="runtime_dialog",
+                    trigger_command=tr or None,
                 )
                 m.add_screen(sc)
                 _ensure_link_to_screen(m, RUNTIME_DIALOGS_GROUP, dn)

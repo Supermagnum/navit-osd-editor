@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import math
 from pathlib import Path
+from typing import Any
 
 from PyQt6.QtCore import QPointF, Qt
-from PyQt6.QtGui import QAction, QFont, QKeySequence
+from PyQt6.QtGui import QAction, QFont, QKeySequence, QShortcut
 from PyQt6.QtWidgets import (
     QCheckBox,
     QDialog,
@@ -22,6 +23,7 @@ from PyQt6.QtWidgets import (
     QPushButton,
     QSpinBox,
     QSplitter,
+    QStackedWidget,
     QTextEdit,
     QToolBar,
     QVBoxLayout,
@@ -29,8 +31,10 @@ from PyQt6.QtWidgets import (
 )
 
 from navit_osd_editor.canvas.editor_view import EditorGraphicsView
+from navit_osd_editor.canvas.osd_item import OsdGraphicsItem
 from navit_osd_editor.canvas.osd_scene import OsdScene
 from navit_osd_editor.canvas.palette_widget import PaletteWidget
+from navit_osd_editor.canvas.menu_screen_panel import MenuScreenPanel
 from navit_osd_editor.canvas.properties_panel import PropertiesPanel
 from navit_osd_editor.core.osd_types import builtin_type_names, install_plugin_types
 from navit_osd_editor.core.screen_model import ScreenModel
@@ -44,6 +48,7 @@ from navit_osd_editor.menu.command_coverage import (
 )
 from navit_osd_editor.menu.html_menu_parser import find_gui_element, parse_gui_element
 from navit_osd_editor.menu.html_menu_writer import MenuHtmlWriter
+from navit_osd_editor.menu.breadcrumb_bar import MenuBreadcrumbBar
 from navit_osd_editor.menu.menu_tree_widget import MenuTreeWidget, add_screen_interactive
 from navit_osd_editor.menu.screen_preview import ScreenPreview
 from navit_osd_editor.menu.source_scanner import (
@@ -58,7 +63,14 @@ from navit_osd_editor.menu.source_scanner import (
 )
 from navit_osd_editor.model.menu_model import MenuModel
 from navit_osd_editor.model.osd_collection import OsdCollection
-from navit_osd_editor.model.undo_stack import AddElementCommand, ReplaceCollectionCommand, UndoStack
+from navit_osd_editor.model.osd_element import OsdElement
+from navit_osd_editor.model.undo_stack import (
+    AddElementCommand,
+    RemoveOsdElementCommand,
+    ReplaceCollectionCommand,
+    UndoStack,
+)
+from navit_osd_editor.plugins.descriptor_editor import open_descriptor_editor_dialog
 from navit_osd_editor.plugins.descriptor_loader import (
     DescriptorLoader,
     LoadResult,
@@ -71,6 +83,19 @@ from navit_osd_editor.settings import AppSettings
 from navit_osd_editor.xmlio.document import LoadedConfig
 
 _PKG = Path(__file__).resolve().parent
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def _suggest_navit_shipped_xml(scan_root: Path) -> Path:
+    """Default file for onclick coverage: shipped internal-GUI menu, not ~/.navit/navit.xml."""
+    for candidate in (
+        scan_root / "navit_shipped.xml",
+        scan_root / "navit" / "navit_shipped.xml",
+        _REPO_ROOT / "navit_shipped.xml",
+    ):
+        if candidate.is_file():
+            return candidate
+    return scan_root
 
 
 def _coverage_dialog_plain_text(scan_root: Path, report: CommandCoverageReport) -> str:
@@ -113,6 +138,7 @@ class MainWindow(QMainWindow):
         self._descriptor_load_result = LoadResult(descriptors=[], errors=[])
         self._command_inventory: CommandInventory | None = None
         self._onclick_warnings: list[OnclickWarning] = []
+        self._last_descriptor: dict[str, Any] | None = None
 
         self._load_plugin_types()
 
@@ -123,29 +149,77 @@ class MainWindow(QMainWindow):
             on_modified=self._on_document_modified,
             parent=self,
         )
+        self._menu_screen_panel = MenuScreenPanel(
+            self._menu_model, self._undo, on_changed=self._on_menu_changed, parent=self
+        )
+        self._menu_screen_panel.set_command_inventory(self._command_inventory)
 
-        dock_pal = QDockWidget("OSD types", self)
+        dock_pal = QDockWidget("OSD types (drag to canvas)", self)
+        dock_pal.setToolTip(
+            "Drag an entry onto the central canvas to place OSD widgets. "
+            "This is not the internal Settings/Plugins menu: use the Internal menu dock "
+            "below after opening a navit.xml that contains a GUI block."
+        )
         dock_pal.setWidget(self._palette)
+        self._palette.setToolTip(dock_pal.toolTip())
         self.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea, dock_pal)
 
         dock_prop = QDockWidget("Properties", self)
-        dock_prop.setWidget(self._properties)
+        prop_host = QWidget()
+        prop_vl = QVBoxLayout(prop_host)
+        prop_vl.addWidget(self._properties, 3)
+        prop_vl.addWidget(self._menu_screen_panel, 1)
+        dock_prop.setWidget(prop_host)
         self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, dock_prop)
 
-        self._menu_status = QLabel("")
-        self._menu_tree = MenuTreeWidget(self._menu_model, self._undo, on_changed=self._on_menu_changed)
+        self._menu_tree = MenuTreeWidget(
+            self._menu_model,
+            self._undo,
+            on_changed=self._on_menu_changed,
+            command_inventory=self._command_inventory,
+        )
+        self._menu_breadcrumb = MenuBreadcrumbBar(self._menu_model, self)
         self._menu_preview = ScreenPreview(self._screen, self)
         self._menu_tree.screen_selected.connect(self._on_menu_screen_selected)
+        self._menu_tree.screen_selected.connect(self._menu_breadcrumb.set_screen)
+        self._menu_tree.screen_selected.connect(self._menu_screen_panel.set_screen)
+        self._menu_breadcrumb.segment_clicked.connect(self._menu_tree.scroll_to_screen)
         self._menu_tree.command_warning_clicked.connect(self._on_command_warning_clicked)
+
+        self._menu_hint_page = QWidget()
+        hint_lay = QVBoxLayout(self._menu_hint_page)
+        hint_lay.setContentsMargins(8, 8, 8, 8)
+        self._menu_hint_body = QLabel()
+        self._menu_hint_body.setWordWrap(True)
+        self._menu_hint_body.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self._btn_open_navit = QPushButton("Open navit.xml…")
+        self._btn_open_navit.clicked.connect(self._open_file)
+        hint_lay.addWidget(self._menu_hint_body)
+        hint_lay.addWidget(self._btn_open_navit, 0, Qt.AlignmentFlag.AlignLeft)
+        hint_lay.addStretch(1)
+
+        self._menu_work_page = QWidget()
+        mcol = QVBoxLayout(self._menu_work_page)
+        mcol.setContentsMargins(0, 0, 0, 0)
+        mcol.addWidget(self._menu_tree, 3)
+        mcol.addWidget(self._menu_breadcrumb, 0)
+
+        self._menu_stack = QStackedWidget()
+        self._menu_stack.addWidget(self._menu_hint_page)
+        self._menu_stack.addWidget(self._menu_work_page)
+
         menu_wrap = QWidget()
         mvl = QVBoxLayout(menu_wrap)
         mvl.setContentsMargins(2, 2, 2, 2)
-        mvl.addWidget(self._menu_status)
         menu_split = QSplitter(Qt.Orientation.Horizontal)
-        menu_split.addWidget(self._menu_tree)
+        menu_split.addWidget(self._menu_stack)
         menu_split.addWidget(self._menu_preview)
         mvl.addWidget(menu_split)
         dock_menu = QDockWidget("Internal menu", self)
+        dock_menu.setToolTip(
+            "Menu hierarchy for Navit's internal GUI (after opening navit.xml). "
+            "Not related to the OSD type list on the left."
+        )
         dock_menu.setWidget(menu_wrap)
         self.addDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea, dock_menu)
 
@@ -159,17 +233,24 @@ class MainWindow(QMainWindow):
         self._sb_onclick.clicked.connect(self._on_onclick_status_clicked)
         self.statusBar().addPermanentWidget(self._sb_onclick)
 
-        self._load_menu_from_config()
-
         self._build_toolbar()
 
         self._view = EditorGraphicsView(self._on_palette_drop, self)
+        self._view.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self._view.setScene(self._build_scene())
         self._view.cursor_scene_pos.connect(self._on_cursor_scene_pos)
         self._on_osd_cfg_preview(self._spin_osd_cfg.value())
         self.setCentralWidget(self._view)
+        del_sc = QShortcut(QKeySequence.StandardKey.Delete, self._view)
+        del_sc.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        del_sc.activated.connect(self._delete_selected_osd_elements)
+        bs_sc = QShortcut(QKeySequence(Qt.Key.Key_Backspace), self._view)
+        bs_sc.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        bs_sc.activated.connect(self._delete_selected_osd_elements)
 
         self._build_menu()
+
+        self._load_menu_from_config()
 
         self._undo.qt_stack().cleanChanged.connect(self._update_title)
         self._undo.qt_stack().canUndoChanged.connect(self._update_undo_actions)
@@ -182,6 +263,7 @@ class MainWindow(QMainWindow):
         self._update_title()
         self._update_status_bar()
         self._sync_onclick_warnings_ui()
+        self._sync_delete_osd_action()
 
     def _hook_collection_signals(self, col: OsdCollection) -> None:
         col.element_added.connect(self._update_status_bar)
@@ -223,7 +305,11 @@ class MainWindow(QMainWindow):
         if self._scene is not None:
             self._view.setScene(None)
             try:
-                self._scene.selection_changed.disconnect()
+                self._scene.selection_changed.disconnect(self._properties.set_selected)
+            except TypeError:
+                pass
+            try:
+                self._scene.selectionChanged.disconnect(self._sync_delete_osd_action)
             except TypeError:
                 pass
             self._scene.deleteLater()
@@ -231,12 +317,14 @@ class MainWindow(QMainWindow):
         self._scene.set_grid_enabled(self._settings.grid_enabled())
         self._scene.set_grid_size(self._settings.grid_size())
         self._scene.selection_changed.connect(self._properties.set_selected)
+        self._scene.selectionChanged.connect(self._sync_delete_osd_action)
         return self._scene
 
     def _build_toolbar(self) -> None:
         tb = QToolBar("Main")
         tb.setMovable(True)
         self.addToolBar(Qt.ToolBarArea.TopToolBarArea, tb)
+        self._main_toolbar = tb
 
         tb.addWidget(QLabel("Width"))
         self._spin_w = QSpinBox()
@@ -327,6 +415,14 @@ class MainWindow(QMainWindow):
         self._act_redo.triggered.connect(self._undo.redo)
         m_edit.addAction(self._act_redo)
 
+        self._act_delete_osd = QAction("Delete selected &OSD", self)
+        self._act_delete_osd.setStatusTip(
+            "Remove selected on-canvas OSD widget(s) from the layout "
+            "(Delete or Backspace when the canvas has focus)."
+        )
+        self._act_delete_osd.triggered.connect(self._delete_selected_osd_elements)
+        m_edit.addAction(self._act_delete_osd)
+
         self._act_add_screen = QAction("Add &Screen…", self)
         self._act_add_screen.triggered.connect(self._add_menu_screen)
         m_edit.addAction(self._act_add_screen)
@@ -349,7 +445,8 @@ class MainWindow(QMainWindow):
 
         self._act_command_coverage = QAction("Command co&verage report…", self)
         self._act_command_coverage.setStatusTip(
-            "Compare C-registered commands to descriptor dialogs and optional navit_shipped.xml."
+            "Compare C-registered commands to descriptor dialogs and optional "
+            "shipped default (navit_shipped.xml) for static menu onclick coverage."
         )
         self._act_command_coverage.triggered.connect(self._command_coverage_report)
         m_tools.addAction(self._act_command_coverage)
@@ -358,20 +455,53 @@ class MainWindow(QMainWindow):
         self._act_scale.triggered.connect(self._scale_layout)
         m_tools.addAction(self._act_scale)
 
+        self._act_descriptor_editor = QAction("&Descriptor editor…", self)
+        self._act_descriptor_editor.triggered.connect(self._descriptor_editor)
+        m_tools.addAction(self._act_descriptor_editor)
+
         m_view = self.menuBar().addMenu("&View")
-        zin = QAction("Zoom &In", self)
-        zin.setShortcut(QKeySequence.StandardKey.ZoomIn)
-        zin.triggered.connect(self._view.zoom_in)
-        m_view.addAction(zin)
+        self._act_zoom_in = QAction("Zoom &In", self)
+        self._act_zoom_in.setShortcuts(
+            [
+                QKeySequence.StandardKey.ZoomIn,
+                QKeySequence("Ctrl+="),
+            ]
+        )
+        self._act_zoom_in.setStatusTip(
+            "Zoom in on the canvas (Ctrl++ or Ctrl+=, or Ctrl+scroll wheel)."
+        )
+        self._act_zoom_in.triggered.connect(self._view.zoom_in)
+        m_view.addAction(self._act_zoom_in)
 
-        zout = QAction("Zoom &Out", self)
-        zout.setShortcut(QKeySequence.StandardKey.ZoomOut)
-        zout.triggered.connect(self._view.zoom_out)
-        m_view.addAction(zout)
+        self._act_zoom_out = QAction("Zoom &Out", self)
+        self._act_zoom_out.setShortcuts(
+            [
+                QKeySequence.StandardKey.ZoomOut,
+                QKeySequence("Ctrl+-"),
+            ]
+        )
+        self._act_zoom_out.setStatusTip(
+            "Zoom out on the canvas (Ctrl+- or Ctrl+scroll wheel)."
+        )
+        self._act_zoom_out.triggered.connect(self._view.zoom_out)
+        m_view.addAction(self._act_zoom_out)
 
-        fit = QAction("&Fit to window", self)
-        fit.triggered.connect(self._fit_view)
-        m_view.addAction(fit)
+        self._act_zoom_reset = QAction("&Actual size (100%)", self)
+        self._act_zoom_reset.setShortcut(QKeySequence("Ctrl+0"))
+        self._act_zoom_reset.setStatusTip("Reset canvas zoom to 1:1 (no scaling).")
+        self._act_zoom_reset.triggered.connect(self._view.reset_zoom)
+        m_view.addAction(self._act_zoom_reset)
+
+        self._act_fit_view = QAction("&Fit to window", self)
+        self._act_fit_view.setStatusTip("Scale the view so the scene fits the window.")
+        self._act_fit_view.triggered.connect(self._fit_view)
+        m_view.addAction(self._act_fit_view)
+
+        self._main_toolbar.addSeparator()
+        self._main_toolbar.addAction(self._act_zoom_out)
+        self._main_toolbar.addAction(self._act_zoom_in)
+        self._main_toolbar.addAction(self._act_zoom_reset)
+        self._main_toolbar.addAction(self._act_fit_view)
 
     def _update_undo_actions(self) -> None:
         self._act_undo.setEnabled(self._undo.qt_stack().canUndo())
@@ -428,23 +558,93 @@ class MainWindow(QMainWindow):
         if self._config is None:
             self._menu_model = MenuModel()
             self._gui_elem = None
-            self._menu_status.setText("Open a configuration to edit the internal menu.")
         else:
             self._gui_elem = find_gui_element(self._config.root)
             if self._gui_elem is None:
                 self._menu_model = MenuModel()
-                self._menu_status.setText("No <gui> element in this configuration.")
             else:
                 base = parse_gui_element(self._gui_elem)
                 merged = merge_menu_screens(base, self._descriptor_load_result)
                 self._menu_model = merge_runtime_dialogs(merged, self._descriptor_load_result)
-                self._menu_status.setText("")
         self._menu_tree.set_model(self._menu_model)
+        self._menu_breadcrumb.set_model(self._menu_model)
+        self._menu_screen_panel.set_model(self._menu_model)
         self._menu_preview.set_menu_screen(None)
         self._sync_onclick_warnings_ui()
+        self._sync_internal_menu_dock()
+
+    def _sync_internal_menu_dock(self) -> None:
+        """Show either the menu tree or an explanation when no internal GUI is available."""
+        tip_palette = (
+            "The categories on the left (for example driver_break) list OSD types: drag one onto the "
+            "canvas to place a widget. They do not create menu screens.\n\n"
+            "To build or edit the internal menu (Settings, Plugins, and similar), use this dock after "
+            "opening a navit.xml that contains a GUI block."
+        )
+        if self._config is None:
+            self._menu_hint_body.setText(
+                "No configuration open.\n\n"
+                + tip_palette
+                + "\n\n"
+                "Use File -> Open (or the button below) and choose your navit.xml. "
+                "Then use Edit -> Add Screen or right-click a screen in the tree for "
+                "Add Child Screen, move, and rename."
+            )
+            self._btn_open_navit.setVisible(True)
+            self._menu_stack.setCurrentWidget(self._menu_hint_page)
+            self._act_add_screen.setEnabled(False)
+            self._act_add_screen.setStatusTip(
+                "Open a navit.xml with an internal GUI first. The left palette is for OSD widgets on the canvas only."
+            )
+            return
+        if self._gui_elem is None:
+            self._menu_hint_body.setText(
+                "This file has no internal GUI block.\n\n"
+                + tip_palette
+                + "\n\n"
+                "This navit.xml has no <gui type=\"internal\"> element, so there is nothing to show in the "
+                "menu tree. Add that element (with menu CDATA) to the configuration, or open a different file."
+            )
+            self._btn_open_navit.setVisible(False)
+            self._menu_stack.setCurrentWidget(self._menu_hint_page)
+            self._act_add_screen.setEnabled(False)
+            self._act_add_screen.setStatusTip(
+                "Add a gui type=\"internal\" block to the configuration to edit the menu here."
+            )
+            return
+        self._menu_stack.setCurrentWidget(self._menu_work_page)
+        self._act_add_screen.setEnabled(True)
+        self._act_add_screen.setStatusTip("Add a menu screen under a chosen parent (requires internal GUI).")
 
     def _add_menu_screen(self) -> None:
-        add_screen_interactive(self, self._menu_model, self._undo, self._on_menu_changed)
+        if self._gui_elem is None:
+            QMessageBox.information(
+                self,
+                "Internal menu",
+                "Open a navit.xml that contains a <gui type=\"internal\"> block before adding menu screens. "
+                "The OSD types on the left are only for placing widgets on the canvas.",
+            )
+            return
+        add_screen_interactive(
+            self,
+            self._menu_model,
+            self._undo,
+            self._on_menu_changed,
+            self._command_inventory,
+            after_add=lambda n: self._menu_tree.scroll_to_screen(n),
+        )
+
+    def _descriptor_editor(self) -> None:
+        def _on_export(d: dict[str, Any]) -> None:
+            self._last_descriptor = d
+
+        open_descriptor_editor_dialog(
+            self,
+            self._menu_model,
+            self._collection,
+            existing_descriptor=self._last_descriptor,
+            on_export=_on_export,
+        )
 
     def _preferences(self) -> None:
         dlg = PreferencesDialog(self._settings, self)
@@ -682,6 +882,8 @@ class MainWindow(QMainWindow):
             if r == QMessageBox.StandardButton.Cancel:
                 return
         self._command_inventory = scan_registered_commands(root)
+        self._menu_tree.set_command_inventory(self._command_inventory)
+        self._menu_screen_panel.set_command_inventory(self._command_inventory)
         self._sync_onclick_warnings_ui()
         self._show_command_scan_results_dialog(root, self._command_inventory, self._onclick_warnings)
 
@@ -709,13 +911,12 @@ class MainWindow(QMainWindow):
             )
             if r == QMessageBox.StandardButton.Cancel:
                 return
-        suggested_xml = base / "navit_shipped.xml"
-        start_xml = str(suggested_xml) if suggested_xml.is_file() else str(base)
+        start_xml = str(_suggest_navit_shipped_xml(base))
         xml_path_str, _ = QFileDialog.getOpenFileName(
             self,
-            "Any navit.xml / navit_shipped.xml for onclick column (optional — Cancel to skip)",
+            "Navit shipped config (navit_shipped.xml) — optional; Cancel skips onclick column",
             start_xml,
-            "XML (*.xml);;All files (*)",
+            "Navit shipped XML (navit_shipped.xml) (*.xml);;All files (*)",
         )
         xml_path: Path | None = Path(xml_path_str) if xml_path_str else None
         xml_cmds: list[str] = []
@@ -727,6 +928,8 @@ class MainWindow(QMainWindow):
                 return
         inv = scan_registered_commands(base)
         self._command_inventory = inv
+        self._menu_tree.set_command_inventory(self._command_inventory)
+        self._menu_screen_panel.set_command_inventory(self._command_inventory)
         self._sync_onclick_warnings_ui()
         dialogs = self._descriptor_load_result.dialogs
         report = build_command_coverage_report(inv, dialogs, xml_cmds)
@@ -747,6 +950,8 @@ class MainWindow(QMainWindow):
                 self._load_menu_from_config()
             inv2 = scan_registered_commands(base)
             self._command_inventory = inv2
+            self._menu_tree.set_command_inventory(self._command_inventory)
+            self._menu_screen_panel.set_command_inventory(self._command_inventory)
             self._sync_onclick_warnings_ui()
             xml_cmds2: list[str] = []
             if xml_path is not None:
@@ -851,6 +1056,7 @@ class MainWindow(QMainWindow):
         self._update_title()
         self._update_status_bar()
         self._fit_view()
+        self._sync_delete_osd_action()
 
     def _open_file(self) -> None:
         start = self._settings.last_open_dir() or str(Path.home())
@@ -924,6 +1130,42 @@ class MainWindow(QMainWindow):
         self._undo.set_clean()
         self._update_title()
         self._update_status_bar()
+        self._sync_delete_osd_action()
+
+    def _sync_delete_osd_action(self) -> None:
+        if not hasattr(self, "_act_delete_osd"):
+            return
+        if self._config is None or self._scene is None:
+            self._act_delete_osd.setEnabled(False)
+            return
+        n = sum(1 for i in self._scene.selectedItems() if isinstance(i, OsdGraphicsItem))
+        self._act_delete_osd.setEnabled(n > 0)
+
+    def _delete_selected_osd_elements(self) -> None:
+        if self._config is None or self._scene is None:
+            return
+        items = [i for i in self._scene.selectedItems() if isinstance(i, OsdGraphicsItem)]
+        if not items:
+            return
+        rows: list[tuple[OsdElement, int, int]] = []
+        for it in items:
+            osd = it.osd_element
+            el = osd.element
+            p = el.getparent()
+            if p is not None:
+                rows.append((osd, id(p), p.index(el)))
+        rows.sort(key=lambda r: (r[1], -r[2]))
+        if len(rows) == 1:
+            self._undo.push(RemoveOsdElementCommand(self._collection, self._config, rows[0][0]))
+        else:
+            self._undo.beginMacro(f"remove {len(rows)} OSD items")
+            for osd, _pid, _idx in rows:
+                self._undo.push(RemoveOsdElementCommand(self._collection, self._config, osd))
+            self._undo.endMacro()
+        self._scene.clearSelection()
+        self._on_document_modified()
+        self._update_status_bar()
+        self._sync_delete_osd_action()
 
     def _on_palette_drop(self, osd_type: str) -> None:
         if self._config is None:

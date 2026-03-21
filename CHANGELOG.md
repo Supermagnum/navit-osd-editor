@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Documentation
+
+- Added [User manual](docs/user/manual.md) (workflows, all main menus, `navit.xml` vs `navit_shipped.xml`, `xi:include` behaviour). Linked from Sphinx `docs/index.rst`, [user index](docs/user/index.rst), and README.
+- Refreshed [quickstart](docs/user/quickstart.md), [OSD editor](docs/user/osd_editor.md), [menu editor](docs/user/menu_editor.md), [export](docs/user/export.md), and [installation](docs/user/installation.md).
+- Debian: `debian/navit-osd-editor.docs` installs user-facing Markdown under `/usr/share/doc/navit-osd-editor/`; [man page](debian/navit-osd-editor.1) references it.
+
 ## [0.1.0] - 2026-03-21
 
 ### Added

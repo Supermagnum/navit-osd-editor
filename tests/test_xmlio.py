@@ -57,6 +57,65 @@ def test_xinclude_provenance(tmp_path: Path) -> None:
     assert elem.get("x") == "5%"
 
 
+def test_xinclude_unexpanded_env_placeholder_preserved(tmp_path: Path) -> None:
+    p = tmp_path / "root.xml"
+    p.write_text(
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        '<config xmlns:xi="http://www.w3.org/2001/XInclude">\n'
+        "<mapset>\n"
+        '<xi:include href="$NAVIT_SHAREDIR/maps/*.xml"/>\n'
+        "</mapset>\n"
+        "</config>\n",
+        encoding="utf-8",
+    )
+    r = resolve_includes(p)
+    xi = "{http://www.w3.org/2001/XInclude}include"
+    incs = [e for e in r.root.iter() if type(e.tag) is str and e.tag == xi]
+    assert len(incs) == 1
+    assert "NAVIT_SHAREDIR" in (incs[0].get("href") or "")
+
+
+def test_xinclude_glob_single_file_expands(tmp_path: Path) -> None:
+    sub = tmp_path / "maps"
+    sub.mkdir()
+    (sub / "only.xml").write_text(
+        '<?xml version="1.0"?><wrapper><map name="a" /></wrapper>\n',
+        encoding="utf-8",
+    )
+    root = tmp_path / "root.xml"
+    root.write_text(
+        '<?xml version="1.0"?>\n'
+        '<config xmlns:xi="http://www.w3.org/2001/XInclude">\n'
+        "<mapset><xi:include href=\"maps/*.xml\"/></mapset></config>\n",
+        encoding="utf-8",
+    )
+    r = resolve_includes(root)
+    xi = "{http://www.w3.org/2001/XInclude}include"
+    incs = [e for e in r.root.iter() if type(e.tag) is str and e.tag == xi]
+    assert len(incs) == 0
+    maps = [e for e in r.root.iter() if type(e.tag) is str and e.tag == "map"]
+    assert len(maps) == 1
+    assert maps[0].get("name") == "a"
+
+
+def test_xinclude_glob_multi_match_preserved(tmp_path: Path) -> None:
+    frag = tmp_path / "frag"
+    frag.mkdir()
+    (frag / "a.xml").write_text('<?xml version="1.0"?><map n="1"/>\n', encoding="utf-8")
+    (frag / "b.xml").write_text('<?xml version="1.0"?><map n="2"/>\n', encoding="utf-8")
+    root = tmp_path / "root.xml"
+    root.write_text(
+        '<?xml version="1.0"?>\n'
+        '<config xmlns:xi="http://www.w3.org/2001/XInclude">\n'
+        "<mapset><xi:include href=\"frag/*.xml\"/></mapset></config>\n",
+        encoding="utf-8",
+    )
+    r = resolve_includes(root)
+    xi = "{http://www.w3.org/2001/XInclude}include"
+    incs = [e for e in r.root.iter() if type(e.tag) is str and e.tag == xi]
+    assert len(incs) == 1
+
+
 def test_include_cycle_raises(tmp_path: Path) -> None:
     shutil.copy(GOLDEN / "cycle_a.xml", tmp_path / "cycle_a.xml")
     shutil.copy(GOLDEN / "cycle_b.xml", tmp_path / "cycle_b.xml")

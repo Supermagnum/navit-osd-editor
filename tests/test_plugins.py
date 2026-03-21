@@ -361,7 +361,7 @@ def test_driver_break_descriptor_file() -> None:
     hiking_breaks = next(
         ms
         for ms in d["menu_screens"]
-        if ms["screen_name"] == "Breaks"
+        if ms["screen_name"] == "Hiking breaks"
     )
     assert hiking_breaks["parent_path"] == [
         "Settings",

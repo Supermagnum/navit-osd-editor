@@ -34,14 +34,16 @@ On a Debian or Ubuntu system with build tools:
 
 ```bash
 sudo apt install build-essential debhelper dh-python pybuild-plugin-pyproject \
-  python3-all python3-setuptools python3-pyqt6 python3-lxml
+  python3-all python3-setuptools python3-pytest python3-pyqt6 python3-lxml
 dpkg-buildpackage -us -uc -b
 ```
+
+`python3-pytest` is a **build** dependency so the package build runs the project test suite.
 
 Install the `.deb` path printed at the end of the build (in the parent directory), matching `debian/changelog`, for example:
 
 ```bash
-sudo apt install "$(pwd)/../navit-osd-editor_0.2.0-1_all.deb"
+sudo apt install "$(pwd)/../navit-osd-editor_0.3.0-2_all.deb"
 ```
 
 Some `apt` versions reject a relative path like `../foo.deb` (“unsupported file”); use `$(pwd)/../…` or `sudo dpkg -i ../navit-osd-editor_….deb`. If several `navit-osd-editor_*_all.deb` files exist in `..`, list them with `ls -1t ../*navit-osd-editor*_all.deb` and install the newest you intend.

@@ -3,3 +3,7 @@ export PYBUILD_NAME=navit_osd_editor
 
 %:
 	dh $@ --with python3 --buildsystem=pybuild
+
+# Pybuild defaults to unittest discover under .pybuild/.../build (no tests there).
+override_dh_auto_test:
+	PYTHONPATH=$(CURDIR) python3 -m pytest $(CURDIR)/tests -q --tb=no

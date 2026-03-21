@@ -6,22 +6,26 @@ import copy
 from collections.abc import Callable
 
 from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtGui import QAction, QBrush, QColor, QFont
+from PyQt6.QtGui import QAction, QBrush, QColor, QCursor, QFont
 from PyQt6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QFormLayout,
     QInputDialog,
     QLineEdit,
+    QListWidget,
     QMenu,
     QMessageBox,
+    QToolTip,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
     QWidget,
 )
 
-from navit_osd_editor.menu.source_scanner import OnclickWarning
+from navit_osd_editor.menu.add_screen_dialog import AddScreenDialog
+from navit_osd_editor.menu.onclick_edit_dialog import OnclickEditDialog
+from navit_osd_editor.menu.source_scanner import CommandInventory, OnclickWarning
 from navit_osd_editor.model.menu_model import (
     RUNTIME_DIALOGS_GROUP,
     MenuButton,
@@ -32,11 +36,13 @@ from navit_osd_editor.model.menu_model import (
     MenuScreen,
 )
 from navit_osd_editor.model.undo_stack import (
+    AddChildScreenCommand,
     AddMenuItemCommand,
-    AddScreenCommand,
     DeleteItemCommand,
     DeleteScreenCommand,
     EditItemCommand,
+    RenameScreenCommand,
+    ReparentScreenCommand,
     ReorderItemsCommand,
     UndoStack,
 )
@@ -79,22 +85,53 @@ class MenuTreeWidget(QTreeWidget):
         undo: UndoStack,
         on_changed: Callable[[], None] | None = None,
         parent: QWidget | None = None,
+        command_inventory: CommandInventory | None = None,
     ) -> None:
         super().__init__(parent)
         self._model = model
         self._undo = undo
         self._on_changed = on_changed
+        self._command_inventory = command_inventory
         self._onclick_warnings: list[OnclickWarning] = []
+        self._drag_screen: str | None = None
+        self._rename_block = False
         self.setHeaderLabels(["Menu"])
         self.setDragDropMode(QTreeWidget.DragDropMode.InternalMove)
         self.setDefaultDropAction(Qt.DropAction.MoveAction)
         self.setSelectionMode(QTreeWidget.SelectionMode.SingleSelection)
         self.itemSelectionChanged.connect(self._emit_screen_from_selection)
         self.itemDoubleClicked.connect(self._on_double_click)
+        self.itemChanged.connect(self._on_item_changed)
         self.itemPressed.connect(lambda it, _c: self._on_item_pressed(it))
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.customContextMenuRequested.connect(self._on_context_menu)
         self.rebuild()
+
+    def set_command_inventory(self, inv: CommandInventory | None) -> None:
+        self._command_inventory = inv
+
+    def _find_screen_item(self, screen_name: str) -> QTreeWidgetItem | None:
+        def walk(it: QTreeWidgetItem) -> QTreeWidgetItem | None:
+            if it.data(0, ROLE_KIND) == KIND_SCREEN and str(it.data(0, ROLE_SCREEN_CTX)) == screen_name:
+                return it
+            for i in range(it.childCount()):
+                r = walk(it.child(i))
+                if r is not None:
+                    return r
+            return None
+
+        for i in range(self.topLevelItemCount()):
+            r = walk(self.topLevelItem(i))
+            if r is not None:
+                return r
+        return None
+
+    def scroll_to_screen(self, screen_name: str) -> None:
+        it = self._find_screen_item(screen_name)
+        if it is None:
+            return
+        self.setCurrentItem(it)
+        self.scrollToItem(it)
 
     def set_onclick_warnings(self, warnings: list[OnclickWarning]) -> None:
         self._onclick_warnings = list(warnings)
@@ -103,6 +140,9 @@ class MenuTreeWidget(QTreeWidget):
     def set_model(self, model: MenuModel) -> None:
         self._model = model
         self.rebuild()
+
+    def model(self) -> MenuModel:
+        return self._model
 
     def rebuild(self) -> None:
         self.clear()
@@ -127,6 +167,7 @@ class MenuTreeWidget(QTreeWidget):
             f.setItalic(True)
             un.setFont(0, f)
             un.setData(0, ROLE_KIND, KIND_UNREACH)
+            un.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
             self.addTopLevelItem(un)
             for n in sorted(orphans):
                 sc = self._model.screens[n]
@@ -142,6 +183,7 @@ class MenuTreeWidget(QTreeWidget):
             rg.setFont(0, rf)
             rg.setData(0, ROLE_KIND, KIND_RUNTIME_GROUP)
             rg.setToolTip(0, _RUNTIME_DIALOG_TIP)
+            rg.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
             self.addTopLevelItem(rg)
             self._fill_screen_children(rg, RUNTIME_DIALOGS_GROUP)
             rg.setExpanded(True)
@@ -160,6 +202,9 @@ class MenuTreeWidget(QTreeWidget):
         sn = QTreeWidgetItem([label])
         sn.setData(0, ROLE_KIND, KIND_SCREEN)
         sn.setData(0, ROLE_SCREEN_CTX, n)
+        fl = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
+        fl |= Qt.ItemFlag.ItemIsDragEnabled | Qt.ItemFlag.ItemIsDropEnabled
+        sn.setFlags(fl)
         if sc.screen_type == "runtime_dialog":
             ff = QFont()
             ff.setItalic(True)
@@ -185,6 +230,7 @@ class MenuTreeWidget(QTreeWidget):
                 row.setData(0, ROLE_KIND, KIND_LINK)
                 row.setData(0, ROLE_LINK, it)
                 row.setData(0, ROLE_SCREEN_CTX, screen_name)
+                row.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
                 if sub is not None and sub.screen_type == "runtime_dialog":
                     lf = QFont()
                     lf.setItalic(True)
@@ -193,8 +239,9 @@ class MenuTreeWidget(QTreeWidget):
                     row.setToolTip(0, _RUNTIME_DIALOG_TIP)
                 parent.addChild(row)
                 if sub:
-                    for j, it2 in enumerate(sub.items):
-                        self._add_item_row(row, tgt, j, it2)
+                    sn = self._make_screen_item(tgt, sub)
+                    row.addChild(sn)
+                    self._fill_screen_children(sn, tgt)
                 continue
             self._add_item_row(parent, screen_name, idx, it)
 
@@ -209,6 +256,7 @@ class MenuTreeWidget(QTreeWidget):
         row.setData(0, ROLE_KIND, KIND_LEAF)
         row.setData(0, ROLE_ITEM, it)
         row.setData(0, ROLE_SCREEN_CTX, screen_name)
+        row.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
         if isinstance(it, MenuButton):
             ow = self._onclick_warn_for_button(screen_name, it)
             if ow is not None and ow.warning_type == "unknown_command":
@@ -240,6 +288,35 @@ class MenuTreeWidget(QTreeWidget):
             cur = cur.parent()
         return None
 
+    def _nearest_screen_node(self, twi: QTreeWidgetItem) -> QTreeWidgetItem | None:
+        cur: QTreeWidgetItem | None = twi
+        while cur is not None:
+            if cur.data(0, ROLE_KIND) == KIND_SCREEN:
+                return cur
+            cur = cur.parent()
+        return None
+
+    def _on_item_changed(self, twi: QTreeWidgetItem, col: int) -> None:
+        if self._rename_block or col != 0:
+            return
+        if twi.data(0, ROLE_KIND) != KIND_SCREEN:
+            return
+        name = str(twi.data(0, ROLE_SCREEN_CTX))
+        sc = self._model.get(name)
+        if sc is None:
+            return
+        new_title = twi.text(0).strip()
+        old_title = sc.title or ""
+        if not new_title or new_title == (sc.title or name):
+            twi.setFlags(twi.flags() & ~Qt.ItemFlag.ItemIsEditable)
+            self.rebuild()
+            return
+        self._undo.push(
+            RenameScreenCommand(self._model, name, old_title, new_title, on_changed=self._on_changed)
+        )
+        twi.setFlags(twi.flags() & ~Qt.ItemFlag.ItemIsEditable)
+        self.scroll_to_screen(name)
+
     def _on_double_click(self, twi: QTreeWidgetItem, col: int) -> None:
         k = twi.data(0, ROLE_KIND)
         if k == KIND_LEAF:
@@ -259,6 +336,30 @@ class MenuTreeWidget(QTreeWidget):
         try:
             idx = sc.items.index(it)
         except ValueError:
+            return
+        if isinstance(it, (MenuButton, MenuFormButton)):
+            names = list(self._model.screens.keys())
+            while True:
+                sc2 = self._model.get(screen)
+                if not sc2 or idx >= len(sc2.items):
+                    return
+                cur = sc2.items[idx]
+                if not isinstance(cur, (MenuButton, MenuFormButton)):
+                    return
+                dlg = OnclickEditDialog(self, cur.onclick or "", names, self._command_inventory)
+                code = dlg.exec()
+                if code == QDialog.DialogCode.Rejected:
+                    return
+                new_on = dlg.result_onclick()
+                new_it = copy.deepcopy(cur)
+                new_it.onclick = new_on
+                self._undo.push(
+                    EditItemCommand(self._model, screen, idx, cur, new_it, on_changed=self._on_changed)
+                )
+                if code == QDialog.DialogCode.Accepted:
+                    break
+                if int(code) != 2:
+                    break
             return
         dlg = QDialog(self)
         dlg.setWindowTitle("Edit menu item")
@@ -310,18 +411,94 @@ class MenuTreeWidget(QTreeWidget):
 
     def _menu_screen(self, twi: QTreeWidgetItem, menu: QMenu) -> None:
         name = str(twi.data(0, ROLE_SCREEN_CTX))
+        a_child = QAction("Add Child Screen…", self)
+        a_child.triggered.connect(lambda: self._add_child_screen_dialog(name))
+        menu.addAction(a_child)
         a_btn = QAction("Add Button", self)
         a_btn.triggered.connect(lambda: self._add_button(name))
         menu.addAction(a_btn)
         a_lnk = QAction("Add Link", self)
         a_lnk.triggered.connect(lambda: self._add_link(name))
         menu.addAction(a_lnk)
+        ren = QAction("Rename…", self)
+        ren.triggered.connect(lambda: self._begin_rename_screen(twi, name))
+        menu.addAction(ren)
+        mv = QAction("Move to…", self)
+        mv.triggered.connect(lambda: self._move_screen_dialog(name))
+        menu.addAction(mv)
         root = self._model.root_screen_name
         reach = self._model.screens_reachable_from(root) if root else set()
         del_act = QAction("Delete Screen", self)
-        del_act.setEnabled(name not in reach)
+        kids = self._model.children_of(name)
+        if kids:
+            del_act.setEnabled(False)
+            menu.setToolTipsVisible(True)
+            del_act.setToolTip("Remove child screen links before deleting this screen.")
+        else:
+            del_act.setEnabled(name not in reach)
+            del_act.setToolTip("")
         del_act.triggered.connect(lambda: self._delete_screen(name))
         menu.addAction(del_act)
+
+    def _add_child_screen_dialog(self, parent_name: str) -> None:
+        dlg = AddScreenDialog(self, self._model, parent_name, self._command_inventory)
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return
+        sc = dlg.screen()
+        p = dlg.selected_parent_name()
+        if sc is None or not p:
+            return
+        self._undo.push(AddChildScreenCommand(self._model, p, sc, on_changed=self._on_changed))
+        self.scroll_to_screen(sc.name)
+
+    def _begin_rename_screen(self, twi: QTreeWidgetItem, name: str) -> None:
+        sc = self._model.get(name)
+        if not sc:
+            return
+        self._rename_block = True
+        twi.setFlags(twi.flags() | Qt.ItemFlag.ItemIsEditable)
+        twi.setText(0, sc.title or name)
+        self._rename_block = False
+        self.editItem(twi, 0)
+
+    def _legal_reparent_targets(self, moving: str) -> list[str]:
+        ban = self._model.screens_reachable_from(moving) | {moving}
+        return [n for n in self._model.screen_order() if n not in ban]
+
+    def _move_screen_dialog(self, screen_name: str) -> None:
+        cand = self._legal_reparent_targets(screen_name)
+        dlg = QDialog(self)
+        dlg.setWindowTitle("Move screen")
+        vl = QVBoxLayout(dlg)
+        lw = QListWidget()
+        for n in cand:
+            sc = self._model.get(n)
+            label = (sc.title if sc else "") or n
+            it = QListWidgetItem(label)
+            it.setData(Qt.ItemDataRole.UserRole, n)
+            lw.addItem(it)
+        vl.addWidget(lw)
+        bb = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+        )
+        bb.accepted.connect(dlg.accept)
+        bb.rejected.connect(dlg.reject)
+        vl.addWidget(bb)
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return
+        sel = lw.currentItem()
+        if sel is None:
+            return
+        new_parent = sel.data(Qt.ItemDataRole.UserRole)
+        if not isinstance(new_parent, str):
+            return
+        oldp = self._model.linking_parent(screen_name)
+        self._undo.push(
+            ReparentScreenCommand(
+                self._model, screen_name, oldp, new_parent, on_changed=self._on_changed
+            )
+        )
+        self.scroll_to_screen(screen_name)
 
     def _menu_item(self, twi: QTreeWidgetItem, menu: QMenu) -> None:
         screen = str(twi.data(0, ROLE_SCREEN_CTX))
@@ -414,8 +591,51 @@ class MenuTreeWidget(QTreeWidget):
         if callable(self._on_changed):
             self._on_changed()
 
+    def startDrag(self, supportedActions) -> None:
+        sel = self.selectedItems()
+        if len(sel) == 1 and sel[0].data(0, ROLE_KIND) == KIND_SCREEN:
+            self._drag_screen = str(sel[0].data(0, ROLE_SCREEN_CTX))
+        else:
+            self._drag_screen = None
+        super().startDrag(supportedActions)
+
     def dropEvent(self, event) -> None:
-        item = self.itemAt(event.position().toPoint())
+        drop_it = self.itemAt(event.position().toPoint())
+        drag_sn = self._drag_screen
+        self._drag_screen = None
+        target_it = self._nearest_screen_node(drop_it) if drop_it is not None else None
+        target_sn = str(target_it.data(0, ROLE_SCREEN_CTX)) if target_it is not None else None
+        if (
+            drag_sn
+            and target_sn
+            and drag_sn != target_sn
+            and drop_it is not None
+            and drop_it.data(0, ROLE_KIND) == KIND_SCREEN
+        ):
+            sub = self._model.screens_reachable_from(drag_sn)
+            if target_sn in sub:
+                QToolTip.showText(
+                    QCursor.pos(),
+                    "Cannot reparent: target is under the dragged screen (cycle).",
+                    self,
+                )
+                event.ignore()
+                return
+            oldp = self._model.linking_parent(drag_sn)
+            self._undo.push(
+                ReparentScreenCommand(
+                    self._model, drag_sn, oldp, target_sn, on_changed=self._on_changed
+                )
+            )
+            event.accept()
+            if callable(self._on_changed):
+                self._on_changed()
+            else:
+                self.rebuild()
+            self.scroll_to_screen(drag_sn)
+            return
+
+        item = drop_it
         parent = item.parent() if item is not None else None
         if item is not None and item.data(0, ROLE_KIND) in (KIND_LEAF, KIND_LINK):
             parent = item.parent()
@@ -460,9 +680,21 @@ class MenuTreeWidget(QTreeWidget):
         return screen_name, order
 
 
-def add_screen_interactive(parent: QWidget, model: MenuModel, undo: UndoStack, on_changed: Callable[[], None] | None) -> None:
-    name, ok = QInputDialog.getText(parent, "Add Screen", "Internal name (anchor):")
-    if not ok or not name.strip():
+def add_screen_interactive(
+    parent: QWidget,
+    model: MenuModel,
+    undo: UndoStack,
+    on_changed: Callable[[], None] | None,
+    command_inventory: CommandInventory | None = None,
+    after_add: Callable[[str], None] | None = None,
+) -> None:
+    dlg = AddScreenDialog(parent, model, None, command_inventory)
+    if dlg.exec() != QDialog.DialogCode.Accepted:
         return
-    sc = MenuScreen(name=name.strip(), title=name.strip(), dirty=True, screen_type="static")
-    undo.push(AddScreenCommand(model, sc, on_changed=on_changed))
+    sc = dlg.screen()
+    p = dlg.selected_parent_name()
+    if sc is None or not p:
+        return
+    undo.push(AddChildScreenCommand(model, p, sc, on_changed=on_changed))
+    if after_add is not None:
+        after_add(sc.name)

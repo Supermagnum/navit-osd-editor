@@ -1,5 +1,7 @@
 # Contributing
 
+End-user documentation (how to run the editor, menus, save, tools) lives under `docs/user/`, starting with the [User manual](../user/manual.md). This page is for developers changing the codebase.
+
 ## Clone and virtual environment
 
 Always use a **virtual environment** for development installs. Do not run `pip install` against the system Python without a venv (and avoid `sudo pip`), to avoid conflicting with distribution packages.

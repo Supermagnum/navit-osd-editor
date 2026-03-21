@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from PyQt6.QtCore import QPointF, Qt, pyqtSignal
-from PyQt6.QtGui import QDragEnterEvent, QDragMoveEvent, QDropEvent
+from PyQt6.QtGui import QDragEnterEvent, QDragMoveEvent, QDropEvent, QWheelEvent
 from PyQt6.QtWidgets import QGraphicsView
 
 from navit_osd_editor.canvas.palette_widget import MIME_OSD_TYPE
@@ -73,6 +73,21 @@ class EditorGraphicsView(QGraphicsView):
         if s < 0.1:
             return
         self.scale(1.0 / 1.25, 1.0 / 1.25)
+
+    def reset_zoom(self) -> None:
+        """1:1 scene units to view pixels (no scale transform)."""
+        self.resetTransform()
+
+    def wheelEvent(self, event: QWheelEvent) -> None:
+        if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            delta = event.angleDelta().y()
+            if delta > 0:
+                self.zoom_in()
+            elif delta < 0:
+                self.zoom_out()
+            event.accept()
+            return
+        super().wheelEvent(event)
 
     def fit_scene_content(self) -> None:
         sc = self.scene()

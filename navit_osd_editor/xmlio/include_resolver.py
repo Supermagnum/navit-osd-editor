@@ -7,6 +7,8 @@ of which physical file it originated from for serializers.
 
 from __future__ import annotations
 
+import glob
+import os
 from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
@@ -63,6 +65,32 @@ def _is_xinclude(elem: etree._Element) -> bool:
     return elem.tag == XI_INCLUDE_TAG
 
 
+def _resolve_single_include_file(href: str, owner_path: Path) -> Path | None:
+    """
+    Return a concrete file to load, or None to keep the xi:include unexpanded.
+
+    Navit's ``navit_shipped.xml`` uses ``$NAVIT_SHAREDIR/...`` and ``*.xml`` globs
+    resolved only at runtime; those are not valid paths here. We also skip when
+    a glob matches zero or multiple files so serialization stays unambiguous.
+    """
+    expanded = os.path.expandvars(href.strip())
+    if "$" in expanded or "%" in expanded:
+        return None
+    if os.path.isabs(expanded):
+        pattern = expanded
+    else:
+        pattern = str((owner_path.parent / expanded).resolve())
+    if any(ch in pattern for ch in "*?["):
+        matches = sorted(glob.glob(pattern))
+        if len(matches) != 1:
+            return None
+        return Path(matches[0])
+    candidate = Path(pattern)
+    if candidate.is_file():
+        return candidate
+    return None
+
+
 def _assign_node_provenance(elem: ProvenanceNode, path: Path, provenance: ProvenanceMap) -> None:
     provenance[elem] = path.resolve()
 
@@ -78,14 +106,17 @@ def _expand_xinclude_element(
     href = xi_elem.get("href")
     if not href:
         raise ValueError("xi:include missing href attribute")
-    fragment_path = (owner_path.parent / href).resolve()
+    fragment_path_opt = _resolve_single_include_file(href, owner_path)
+    if fragment_path_opt is None:
+        _assign_node_provenance(xi_elem, owner_path, provenance)
+        return
+
+    fragment_path = fragment_path_opt
     if fragment_path in stack:
         raise IncludeCycleError(
             f"include cycle detected: {fragment_path} is already being loaded "
             f"(including file {owner_path.resolve()})"
         )
-    if not fragment_path.is_file():
-        raise FileNotFoundError(f"xi:include target not found: {fragment_path}")
 
     frag_tree = etree.parse(str(fragment_path), parser)
     frag_root = frag_tree.getroot()

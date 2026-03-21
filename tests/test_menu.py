@@ -6,11 +6,19 @@ from pathlib import Path
 
 import pytest
 from lxml import etree
+from PyQt6.QtWidgets import QDialog, QPushButton
 
 from navit_osd_editor.core.screen_model import ScreenModel
+from navit_osd_editor.menu.add_screen_dialog import AddScreenDialog
+from navit_osd_editor.menu.breadcrumb_bar import MenuBreadcrumbBar
 from navit_osd_editor.menu.html_menu_parser import MenuHtmlParser, find_gui_element, parse_gui_cdata
 from navit_osd_editor.menu.html_menu_writer import MenuHtmlWriter
-from navit_osd_editor.menu.menu_tree_widget import MenuTreeWidget
+from navit_osd_editor.menu.menu_tree_widget import (
+    KIND_SCREEN,
+    ROLE_KIND,
+    ROLE_SCREEN_CTX,
+    MenuTreeWidget,
+)
 from navit_osd_editor.menu.source_scanner import MenuDiff, diff_models, scan_source_tree
 from navit_osd_editor.model.menu_model import MenuButton, MenuLink, MenuModel, MenuScreen
 from navit_osd_editor.model.undo_stack import ReorderItemsCommand, UndoStack
@@ -166,6 +174,45 @@ def test_menu_tree_unreachable_group(qapp) -> None:
     for i in range(tw.topLevelItemCount()):
         titles.append(tw.topLevelItem(i).text(0))
     assert any("[Unreachable]" in t for t in titles)
+
+
+def test_menu_breadcrumb_matches_path(qapp) -> None:
+    raw = GOLDEN.read_text(encoding="utf-8")
+    m = parse_gui_cdata(raw)
+    bc = MenuBreadcrumbBar(m)
+    bc.set_screen("Settings")
+    labels: list[str] = []
+    for i in range(bc._row.count()):
+        w = bc._row.itemAt(i).widget()
+        if isinstance(w, QPushButton):
+            labels.append(w.text())
+    assert labels == ["Main Menu", "Settings"]
+
+
+def test_scroll_to_nested_screen_item(qapp) -> None:
+    raw = GOLDEN.read_text(encoding="utf-8")
+    m = parse_gui_cdata(raw)
+    tw = MenuTreeWidget(m, UndoStack(), on_changed=None)
+    tw.scroll_to_screen("Settings")
+    cur = tw.currentItem()
+    assert cur is not None
+    assert cur.data(0, ROLE_KIND) == KIND_SCREEN
+    assert str(cur.data(0, ROLE_SCREEN_CTX)) == "Settings"
+
+
+def test_add_child_screen_opens_add_dialog(qapp, monkeypatch) -> None:
+    raw = GOLDEN.read_text(encoding="utf-8")
+    m = parse_gui_cdata(raw)
+    tw = MenuTreeWidget(m, UndoStack(), on_changed=None)
+    seen: list[type] = []
+
+    def fake_exec(self) -> int:
+        seen.append(type(self))
+        return QDialog.DialogCode.Rejected
+
+    monkeypatch.setattr(AddScreenDialog, "exec", fake_exec)
+    tw._add_child_screen_dialog("Main Menu")
+    assert seen == [AddScreenDialog]
 
 
 def test_find_gui_and_write_element(tmp_path: Path) -> None:

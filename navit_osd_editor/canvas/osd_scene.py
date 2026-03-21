@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PyQt6.QtCore import QPointF, QRectF, Qt, pyqtSignal
+from PyQt6.QtCore import QLineF, QPointF, QRectF, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QPainter, QPen
 from PyQt6.QtWidgets import QGraphicsScene
 
@@ -109,13 +109,13 @@ class OsdScene(QGraphicsScene):
         if self._grid_enabled and self._grid_size >= 2:
             g = float(self._grid_size)
             painter.setPen(QPen(QColor(210, 210, 220), 1, Qt.PenStyle.DotLine))
-            x = (int(rect.left() / g) * g)
+            x = float(int(rect.left() / g) * g)
             while x <= rect.right():
-                painter.drawLine(x, rect.top(), x, rect.bottom())
+                painter.drawLine(QLineF(x, rect.top(), x, rect.bottom()))
                 x += g
-            y = (int(rect.top() / g) * g)
+            y = float(int(rect.top() / g) * g)
             while y <= rect.bottom():
-                painter.drawLine(rect.left(), y, rect.right(), y)
+                painter.drawLine(QLineF(rect.left(), y, rect.right(), y))
                 y += g
 
     def _create_item(self, osd: OsdElement) -> OsdGraphicsItem:

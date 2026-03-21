@@ -11,7 +11,7 @@ sys.path.insert(0, str(_root))
 project = "navit-osd-editor"
 copyright = "navit-osd-editor contributors"
 author = "navit-osd-editor contributors"
-release = version = "0.2.0"
+release = version = "0.3.0"
 
 extensions = [
     "sphinx.ext.autodoc",

@@ -1,3 +1,5 @@
+debug.log
+
 .venv/
 __pycache__/
 *.py[cod]
@@ -22,6 +24,8 @@ debian/.debhelper/
 debian/debhelper-build-stamp
 debian/files
 debian/*.substvars
+debian/*.postinst.debhelper
+debian/*.prerm.debhelper
 debian/navit-osd-editor/
 ../navit-osd-editor_*.deb
 ../navit-osd-editor_*.buildinfo

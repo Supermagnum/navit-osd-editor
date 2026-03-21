@@ -1,5 +1,9 @@
 # Saving and export
 
+## `xi:include` and Navit runtime paths
+
+When opening a root file, the editor expands **`xi:include`** elements whose targets resolve to **exactly one** existing file on disk (after environment-variable expansion). Includes that use **unexpanded** variables (for example `$NAVIT_SHAREDIR/...`) or **globs** that match zero or more than one file are **left as `xi:include` nodes** in the merged tree so the document still loads. Saving writes them back like other root-owned markup. If you rely on those includes at runtime, keep backups before editing; see backup naming below.
+
 ## File → Save
 
 Writes the **entire** loaded configuration: the root XML, any `xi:include` fragment files reconstructed by the serializer, and the internal menu HTML inside the `<gui>` element when present. Existing target files are backed up before overwrite.
