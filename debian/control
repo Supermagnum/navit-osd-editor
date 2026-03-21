@@ -1,0 +1,29 @@
+Source: navit-osd-editor
+Section: utils
+Priority: optional
+Maintainer: navit-osd-editor contributors <maintainers@navit-gps.org>
+Build-Depends: debhelper-compat (= 13),
+ debhelper (>= 13),
+ dh-python,
+ pybuild-plugin-pyproject,
+ python3-all,
+ python3-setuptools
+Standards-Version: 4.6.2
+Homepage: https://github.com/Supermagnum/navit-osd-editor
+Rules-Requires-Root: no
+
+Package: navit-osd-editor
+Architecture: all
+Depends: python3,
+ python3-pyqt6 (>= 6.5),
+ python3-lxml (>= 5.0),
+ ${misc:Depends},
+ ${python3:Depends}
+Description: visual editor for Navit OSD layouts and menus
+ Standalone desktop tool for editing Navit on-screen display (OSD) layouts and
+ internal GUI menu hierarchies. Edits Navit XML configuration files with a
+ graphical canvas, property editor, and optional plugin descriptor integration.
+ .
+ The editor reads and writes navit.xml (and included fragments), supports
+ scaling layouts, exporting standalone OSD files, and merging plugin-defined
+ menu screens and OSD types.

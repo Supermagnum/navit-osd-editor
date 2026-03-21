@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Navit OSD Editor
+Comment=Visual editor for Navit OSD layouts and internal GUI menus
+Exec=navit-osd-editor
+Icon=navit-osd-editor
+Categories=Utility;GTK;
+Terminal=false

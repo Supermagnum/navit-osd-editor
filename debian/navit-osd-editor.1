@@ -1,0 +1,37 @@
+.TH NAVIT-OSD-EDITOR 1 "March 2025" "navit-osd-editor 0.1.0" "User Commands"
+.SH NAME
+navit-osd-editor \- visual editor for Navit OSD layouts and menus
+.SH SYNOPSIS
+.B navit-osd-editor
+.RI [ options ]
+.br
+.B python3 \-m
+.B navit_osd_editor
+.RI [ options ]
+.SH DESCRIPTION
+.B navit-osd-editor
+is a graphical editor for Navit configuration: on\-screen display (OSD)
+elements and the internal HTML\-based menu. It loads and saves
+.BR navit.xml " (and " xi:include
+fragments), supports undo, grid snapping, plugin descriptors, and export of
+standalone OSD XML.
+.SH OPTIONS
+.TP
+.BR \-h ", " \-\-help
+Print a short usage message and exit. No graphical display is required.
+.TP
+.B \-\-version
+Print the program version and exit. No graphical display is required.
+.PP
+With no options, the graphical application starts. On systems without a
+display, set
+.B QT_QPA_PLATFORM=offscreen
+for automated tests only; normal use requires a desktop session.
+.SH FILES
+.TP
+.I ~/.config/navit\-gps/navit\-osd\-editor.conf
+Qt settings (window geometry, recent files, descriptor directories, icon
+search path). The organisation name is
+.BR navit\-gps " and the application name is " navit\-osd\-editor .
+.SH SEE ALSO
+.BR navit (1)

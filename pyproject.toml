@@ -1,0 +1,84 @@
+[build-system]
+requires = ["setuptools>=61", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "navit-osd-editor"
+version = "0.2.0"
+description = "Visual editor for Navit OSD layouts and internal GUI menus"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "GPL-3.0-or-later" }
+authors = [{ name = "navit-osd-editor contributors" }]
+keywords = ["navit", "osd", "pyqt6", "xml"]
+classifiers = [
+  "Development Status :: 2 - Pre-Alpha",
+  "Environment :: X11 Applications :: Qt",
+  "Intended Audience :: End Users/Desktop",
+  "License :: OSI Approved :: GNU General Public License v3 or later (GPLv3+)",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+]
+dependencies = [
+  "PyQt6>=6.5",
+  "lxml>=5.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=7.0",
+  "pytest-cov>=4.0",
+]
+lint = [
+  "ruff>=0.4.0",
+  "mypy>=1.8",
+]
+docs = [
+  "sphinx>=7.0",
+  "sphinx-autodoc-typehints>=2.0",
+  "myst-parser>=3.0",
+]
+
+[project.scripts]
+navit-osd-editor = "navit_osd_editor.__main__:main"
+
+[project.urls]
+Homepage = "https://github.com/Supermagnum/navit-osd-editor"
+Repository = "https://github.com/Supermagnum/navit-osd-editor"
+Documentation = "https://navit.readthedocs.io/"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["navit_osd_editor*"]
+
+[tool.setuptools.package-data]
+navit_osd_editor = ["plugins/*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B"]
+ignore = ["B008", "E501"]
+
+[tool.mypy]
+python_version = "3.10"
+strict = false
+warn_unused_ignores = true
+warn_return_any = true
+ignore_missing_imports = true
+
+[tool.coverage.run]
+source = ["navit_osd_editor"]
+omit = ["tests/*"]
+
+[tool.coverage.report]
+# Target 70% long-term; GUI modules are under-tested in 0.1.0.
+fail_under = 50

@@ -1,0 +1,22 @@
+<html>
+<a name='Main Menu'>
+<text>Main Menu</text>
+<a href='#Settings'>
+<img src='settings' onclick='menu(&quot;#Settings&quot;)'/>
+<text>Settings</text>
+</a>
+<a href='#Actions'>
+<img src='gui_actions' onclick='menu(&quot;#Actions&quot;)'/>
+<text>Actions</text>
+</a>
+<img src='quit' onclick='quit()' cond='navit.ready & 1'/>
+</a>
+<a name='Settings'>
+<text>Settings</text>
+<img src='gui_display' onclick='menu(&quot;#Display&quot;)'/>
+</a>
+<a name='Orphan'>
+<text>Unreachable demo</text>
+<img src='x' onclick='noop()'/>
+</a>
+</html>

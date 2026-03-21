@@ -1,0 +1,30 @@
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+dist/
+build/
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# pybuild (Debian / local)
+.pybuild/
+
+# Sphinx
+docs/_build/
+
+# Debian package build (dpkg-buildpackage)
+debian/.debhelper/
+debian/debhelper-build-stamp
+debian/files
+debian/*.substvars
+debian/navit-osd-editor/
+../navit-osd-editor_*.deb
+../navit-osd-editor_*.buildinfo
+../navit-osd-editor_*.changes
+../navit-osd-editor_*.dsc
+../navit-osd-editor_*.tar.*

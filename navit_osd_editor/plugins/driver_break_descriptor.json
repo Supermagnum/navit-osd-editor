@@ -1,0 +1,233 @@
+{
+  "schema_version": 2,
+  "plugin_id": "driver_break",
+  "display_name": "Driver Break",
+  "osd_types": [
+    {
+      "type_name": "driver_break_status",
+      "display_name": "Driver break status",
+      "category": "driver_break",
+      "default_w": 200,
+      "default_h": 60,
+      "supported_attributes": ["type", "x", "y", "w", "h", "enabled", "background_color", "text_color", "osd_configuration"],
+      "supports_resize": true,
+      "fill_color": "#4A6FA5",
+      "description": "Main OSD element showing break timer and compliance status."
+    },
+    {
+      "type_name": "ev_battery_soc",
+      "display_name": "EV battery SoC",
+      "category": "ev",
+      "default_w": 150,
+      "default_h": 50,
+      "supported_attributes": ["type", "x", "y", "w", "h", "enabled", "background_color", "text_color"],
+      "supports_resize": true,
+      "fill_color": "#2E8B57",
+      "description": "Battery state-of-charge display."
+    },
+    {
+      "type_name": "ev_power_kw",
+      "display_name": "EV power (kW)",
+      "category": "ev",
+      "default_w": 150,
+      "default_h": 50,
+      "supported_attributes": ["type", "x", "y", "w", "h", "enabled", "background_color", "text_color"],
+      "supports_resize": true,
+      "fill_color": "#3CB371",
+      "description": "Signed power flow: positive consuming, negative regen."
+    },
+    {
+      "type_name": "ev_battery_temp",
+      "display_name": "EV battery temperature",
+      "category": "ev",
+      "default_w": 120,
+      "default_h": 40,
+      "supported_attributes": ["type", "x", "y", "w", "h", "enabled", "background_color", "text_color"],
+      "supports_resize": true,
+      "fill_color": "#66CDAA",
+      "description": "Battery pack temperature."
+    },
+    {
+      "type_name": "ev_regen_indicator",
+      "display_name": "EV regen indicator",
+      "category": "ev",
+      "default_w": 80,
+      "default_h": 40,
+      "supported_attributes": ["type", "x", "y", "w", "h", "enabled", "src", "background_color"],
+      "supports_resize": false,
+      "fill_color": "#20B2AA",
+      "description": "Regenerative braking active indicator."
+    }
+  ],
+  "menu_screens": [
+    {
+      "screen_name": "Driver Break",
+      "parent_path": ["Settings", "Plugins"],
+      "title": "Driver Break",
+      "items": [
+        {"item_type": "button", "src": "gui_settings", "onclick": "menu(\"#Profiles\")", "text": "Profiles"},
+        {"item_type": "button", "src": "gui_vehicle", "onclick": "menu(\"#EV Settings\")", "text": "EV Settings"},
+        {"item_type": "button", "src": "gui_bookmark", "onclick": "menu(\"#History\")", "text": "History"}
+      ]
+    },
+    {
+      "screen_name": "Profiles",
+      "parent_path": ["Settings", "Plugins", "Driver Break"],
+      "title": "Profiles",
+      "items": [
+        {"item_type": "button", "src": "gui_vehicle", "onclick": "menu(\"#Car\")", "text": "Car"},
+        {"item_type": "button", "src": "gui_vehicle", "onclick": "menu(\"#Truck\")", "text": "Truck"},
+        {"item_type": "button", "src": "gui_hiking", "onclick": "menu(\"#Hiking\")", "text": "Hiking"},
+        {"item_type": "button", "src": "gui_vehicle", "onclick": "menu(\"#Cycling\")", "text": "Cycling"}
+      ]
+    },
+    {
+      "screen_name": "Car",
+      "parent_path": ["Settings", "Plugins", "Driver Break", "Profiles"],
+      "title": "Car profile",
+      "items": [
+        {"item_type": "button", "src": "gui_active", "onclick": "driver_break_profile(\"car\")", "text": "Apply car rules"}
+      ]
+    },
+    {
+      "screen_name": "Truck",
+      "parent_path": ["Settings", "Plugins", "Driver Break", "Profiles"],
+      "title": "Truck profile",
+      "items": [
+        {"item_type": "button", "src": "gui_active", "onclick": "driver_break_profile(\"truck\")", "text": "Apply truck rules"}
+      ]
+    },
+    {
+      "screen_name": "Hiking",
+      "parent_path": ["Settings", "Plugins", "Driver Break", "Profiles"],
+      "title": "Hiking profile",
+      "items": [
+        {"item_type": "button", "src": "gui_hiking", "onclick": "menu(\"#Breaks\")", "text": "Breaks"},
+        {"item_type": "button", "src": "gui_map", "onclick": "menu(\"#POIs\")", "text": "POIs"},
+        {"item_type": "button", "src": "gui_route", "onclick": "menu(\"#National routes\")", "text": "National routes"}
+      ]
+    },
+    {
+      "screen_name": "Breaks",
+      "parent_path": ["Settings", "Plugins", "Driver Break", "Profiles", "Hiking"],
+      "title": "Break intervals",
+      "items": [
+        {"item_type": "button", "src": "gui_clock", "onclick": "driver_break_edit_intervals()", "text": "Intervals & search radius"}
+      ]
+    },
+    {
+      "screen_name": "POIs",
+      "parent_path": ["Settings", "Plugins", "Driver Break", "Profiles", "Hiking"],
+      "title": "POI settings",
+      "items": [
+        {"item_type": "button", "src": "gui_map", "onclick": "driver_break_poi_types()", "text": "POI types & radius"}
+      ]
+    },
+    {
+      "screen_name": "National routes",
+      "parent_path": ["Settings", "Plugins", "Driver Break", "Profiles", "Hiking"],
+      "title": "National routes",
+      "items": [
+        {"item_type": "button", "src": "gui_route", "onclick": "driver_break_national_routes()", "text": "Route priority"}
+      ]
+    },
+    {
+      "screen_name": "Cycling",
+      "parent_path": ["Settings", "Plugins", "Driver Break", "Profiles"],
+      "title": "Cycling profile",
+      "items": [
+        {"item_type": "button", "src": "gui_active", "onclick": "driver_break_profile(\"cycling\")", "text": "Apply cycling rules"}
+      ]
+    },
+    {
+      "screen_name": "EV Settings",
+      "parent_path": ["Settings", "Plugins", "Driver Break"],
+      "title": "EV settings",
+      "items": [
+        {"item_type": "button", "src": "gui_vehicle", "onclick": "driver_break_ev_backend_toggle()", "text": "Toggle EV backend"},
+        {"item_type": "button", "src": "gui_settings", "onclick": "driver_break_vehicle_profile()", "text": "Vehicle profile"}
+      ]
+    },
+    {
+      "screen_name": "History",
+      "parent_path": ["Settings", "Plugins", "Driver Break"],
+      "title": "Stop history",
+      "items": [
+        {"item_type": "button", "src": "gui_bookmark", "onclick": "driver_break_history_rest()", "text": "Rest stops"},
+        {"item_type": "button", "src": "gui_fuel", "onclick": "driver_break_history_fuel()", "text": "Fuel stops"}
+      ]
+    }
+  ],
+  "dialogs": [
+    {
+      "dialog_name": "driver_break_configure_intervals",
+      "title": "Configure Intervals",
+      "trigger_command": "driver_break_configure_intervals",
+      "description": "Car, truck, hiking, cycling, and motorcycle interval spinfields (plugin C UI).",
+      "items": [
+        {"item_type": "button", "src": "gui_vehicle", "onclick": "noop()", "text": "Car: soft limit / max hours"},
+        {"item_type": "button", "src": "gui_truck", "onclick": "noop()", "text": "Truck: mandatory break timing"}
+      ]
+    },
+    {
+      "dialog_name": "driver_break_configure_overnight",
+      "title": "Configure Overnight Stops",
+      "trigger_command": "driver_break_configure_overnight",
+      "description": "Min distance from buildings, glaciers, POI search radii.",
+      "items": [
+        {"item_type": "button", "src": "gui_map", "onclick": "noop()", "text": "Buildings / glaciers (m)"},
+        {"item_type": "button", "src": "gui_map", "onclick": "noop()", "text": "Water / cabin POI radius (km)"}
+      ]
+    },
+    {
+      "dialog_name": "driver_break_suggest_stop",
+      "title": "Suggest Rest Stop",
+      "trigger_command": "driver_break_suggest_stop",
+      "description": "Route-based rest stop suggestions.",
+      "items": [
+        {"item_type": "button", "src": "gui_active", "onclick": "noop()", "text": "Confirm suggestion"},
+        {"item_type": "button", "src": "gui_cancel", "onclick": "noop()", "text": "Cancel"}
+      ]
+    },
+    {
+      "dialog_name": "driver_break_history",
+      "title": "Rest Stop History",
+      "trigger_command": "driver_break_show_history",
+      "description": "List and clear rest stop history from the plugin database.",
+      "items": [
+        {"item_type": "button", "src": "gui_list", "onclick": "noop()", "text": "History list"},
+        {"item_type": "button", "src": "gui_delete", "onclick": "noop()", "text": "Clear history"}
+      ]
+    },
+    {
+      "dialog_name": "driver_break_start_break",
+      "title": "Start Break",
+      "trigger_command": "driver_break_start_break",
+      "description": "Begin a timed break session.",
+      "items": [
+        {"item_type": "button", "src": "gui_active", "onclick": "noop()", "text": "Start now"},
+        {"item_type": "button", "src": "gui_back", "onclick": "noop()", "text": "Back"}
+      ]
+    },
+    {
+      "dialog_name": "driver_break_end_break",
+      "title": "End Break",
+      "trigger_command": "driver_break_end_break",
+      "description": "End the current break and save.",
+      "items": [
+        {"item_type": "button", "src": "gui_active", "onclick": "noop()", "text": "End and save"},
+        {"item_type": "button", "src": "gui_cancel", "onclick": "noop()", "text": "Cancel"}
+      ]
+    },
+    {
+      "dialog_name": "driver_break_fuel_config",
+      "title": "Configure Fuel / EV",
+      "trigger_command": "driver_break_configure_fuel",
+      "description": "OBD port, EV backend, vehicle profile, consumption fields.",
+      "items": [
+        {"item_type": "button", "src": "gui_settings", "onclick": "noop()", "text": "OBD / J1939 / MegaSquirt toggle"},
+        {"item_type": "button", "src": "gui_vehicle", "onclick": "noop()", "text": "Tank capacity / consumption"}
+      ]
+    }
+  ]
+}
